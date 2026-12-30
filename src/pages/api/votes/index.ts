@@ -1,5 +1,8 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { productStorage } from '@/utils/productStorageV2';
+import { getSessionFromRequest } from '@/lib/session';
+import { db } from '@/lib/db';
+import { isRateLimited, getClientIp } from '@/lib/rateLimit';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -9,7 +12,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (productId) {
         const votes = await productStorage.getProductVotes(parseInt(productId as string));
         const voteCount = await productStorage.getProductVoteCount(parseInt(productId as string));
-        
+
         return res.status(200).json({
           votes,
           count: votes.length,
@@ -28,36 +31,65 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (req.method === 'POST') {
-      const { productId, userId, tier, value } = req.body;
+      const session = await getSessionFromRequest(req);
+      if (!session) {
+        return res.status(401).json({ error: 'Unauthorized' });
+      }
 
-      if (!productId || !userId || !tier) {
-        return res.status(400).json({ error: 'productId, userId, and tier are required' });
+      // Rate limit voting (20 votes per hour)
+      const rateKey = `votes:${session.userId}:${getClientIp(req)}`;
+      if (isRateLimited(rateKey, 20, 60 * 60 * 1000)) {
+        return res.status(429).json({ error: 'Too many votes. Please try again later.' });
+      }
+
+      const { productId } = req.body;
+
+      if (!productId) {
+        return res.status(400).json({ error: 'Valid productId is required' });
       }
 
       // Check if user has already voted today
-      const hasVoted = await productStorage.hasUserVotedToday(userId, productId);
+      const hasVoted = await productStorage.hasUserVotedToday(session.userId, productId);
       if (hasVoted) {
         return res.status(400).json({ error: 'User has already voted today' });
       }
 
-      const vote = await productStorage.createVote({ productId, userId, tier, value });
+      const config = await db.getVotingConfig();
+      const configuredValue = Number(config.tierMultipliers?.[session.tier] || 1);
+      const value = Number.isFinite(configuredValue) && configuredValue > 0
+        ? Math.min(configuredValue, 4)
+        : 1;
+
+      const vote = await productStorage.createVote({
+        productId,
+        userId: session.userId,
+        tier: session.tier,
+        value
+      });
       return res.status(201).json(vote);
     }
 
     if (req.method === 'DELETE') {
-      const { productId, userId } = req.body;
-
-      if (!productId || !userId) {
-        return res.status(400).json({ error: 'productId and userId are required' });
+      const session = await getSessionFromRequest(req);
+      if (!session) {
+        return res.status(401).json({ error: 'Unauthorized' });
       }
 
-      await productStorage.deleteVote(productId, userId);
+      const { productId } = req.body;
+
+      if (!productId) {
+        return res.status(400).json({ error: 'productId is required' });
+      }
+
+      await productStorage.deleteVote(productId, session.userId);
       return res.status(200).json({ message: 'Vote deleted successfully' });
     }
 
     return res.status(405).json({ error: 'Method not allowed' });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Votes API error:', error);
-    return res.status(500).json({ error: error.message || 'Internal server error' });
+    return res.status(500).json({
+      error: error instanceof Error ? error.message : 'Internal server error'
+    });
   }
 }

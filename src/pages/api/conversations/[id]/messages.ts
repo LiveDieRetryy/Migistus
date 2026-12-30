@@ -2,12 +2,21 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { getSessionFromRequest } from '@/lib/session';
 import { chatStorage } from '@/utils/chatStorage';
+import { isRateLimited, getClientIp } from '@/lib/rateLimit';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
     const session = await getSessionFromRequest(req);
     if (!session) {
       return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    // Rate limit message sending (100 messages per minute)
+    if (req.method === 'POST') {
+      const rateKey = `messages:${session.userId}:${getClientIp(req)}`;
+      if (isRateLimited(rateKey, 100, 60 * 1000)) {
+        return res.status(429).json({ error: 'Too many messages. Please slow down.' });
+      }
     }
 
     const conversationId = parseInt(req.query.id as string);

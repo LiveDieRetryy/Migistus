@@ -6,16 +6,22 @@ import { AuthProvider } from "@/context/AuthContext";
 import { ToastProvider } from "@/context/ToastContext";
 import { AnalyticsProvider } from "@/components/AnalyticsProvider";
 import { Web3Utils } from "@/utils/web3Utils";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { initializeSentry, setupGlobalErrorHandlers } from "@/lib/error-tracking";
 import MainLayout from "@/components/layout/MainLayout";
 import BetaGuard from "@/components/BetaGuard";
 import "@/styles/globals.css";
+import "@/styles/display-name-fonts.css";
 
-// Error boundary component
-function ErrorBoundary({ children }: { children: React.ReactNode }) {
-  const [hasError, setHasError] = useState(false);
+// Initialize Sentry on app load
+if (typeof window !== 'undefined') {
+  initializeSentry();
+  setupGlobalErrorHandlers();
+}
 
+// Wrapper to handle Web3 errors
+function Web3ErrorHandler({ children }: { children: React.ReactNode }) {
   useEffect(() => {
-    // Initialize Web3 error suppression
     Web3Utils.suppressMetaMaskErrors();
 
     const handleError = (error: ErrorEvent) => {
@@ -28,26 +34,20 @@ function ErrorBoundary({ children }: { children: React.ReactNode }) {
         error.filename?.includes("chrome-extension://")
       ) {
         console.warn("Web3/MetaMask error caught and suppressed:", error.message);
-        return; // Don't show error UI for these
+        return;
       }
-
-      console.error("Application error:", error);
-      setHasError(true);
     };
 
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
-      // Handle MetaMask promise rejections
       if (
         event.reason?.message?.includes("MetaMask") ||
         event.reason?.message?.includes("ethereum") ||
         event.reason?.stack?.includes("chrome-extension://")
       ) {
         console.warn("Web3/MetaMask promise rejection suppressed:", event.reason);
-        event.preventDefault(); // Prevent unhandled rejection error
+        event.preventDefault();
         return;
       }
-
-      console.error("Unhandled promise rejection:", event.reason);
     };
 
     window.addEventListener("error", handleError);
@@ -58,25 +58,6 @@ function ErrorBoundary({ children }: { children: React.ReactNode }) {
       window.removeEventListener("unhandledrejection", handleUnhandledRejection);
     };
   }, []);
-
-  if (hasError) {
-    return (
-      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
-        <div className="text-center text-white">
-          <h1 className="text-2xl font-bold mb-4">Something went wrong</h1>
-          <button
-            onClick={() => {
-              setHasError(false);
-              window.location.reload();
-            }}
-            className="px-4 py-2 bg-yellow-400 text-black rounded-lg hover:bg-yellow-300 transition-colors"
-          >
-            Reload Page
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   return <>{children}</>;
 }
@@ -145,17 +126,19 @@ export default function App({ Component, pageProps }: AppProps) {
 
   return (
     <ErrorBoundary>
-      <BetaGuard>
-        <AuthProvider>
-          <ToastProvider>
-            <AnalyticsProvider>
-              <MainLayout showFooter={showFooter}>
-                {getLayout(<Component {...pageProps} />)}
-              </MainLayout>
-            </AnalyticsProvider>
-          </ToastProvider>
-        </AuthProvider>
-      </BetaGuard>
+      <Web3ErrorHandler>
+        <BetaGuard>
+          <AuthProvider>
+            <ToastProvider>
+              <AnalyticsProvider>
+                <MainLayout showFooter={showFooter}>
+                  {getLayout(<Component {...pageProps} />)}
+                </MainLayout>
+              </AnalyticsProvider>
+            </ToastProvider>
+          </AuthProvider>
+        </BetaGuard>
+      </Web3ErrorHandler>
       <Analytics />
     </ErrorBoundary>
   );
