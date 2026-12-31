@@ -1,6 +1,5 @@
 import { NextApiRequest, NextApiResponse } from 'next';
-import { parse } from 'cookie';
-import { getSession } from '@/lib/session';
+import { getSessionFromRequest } from '@/lib/session';
 import { UserStorage3 as UserStorage } from '@/utils/userStorage';
 
 export default async function handler(
@@ -12,15 +11,7 @@ export default async function handler(
   }
 
   try {
-    // Get session from cookie
-    const cookies = parse(req.headers.cookie || '');
-    const token = cookies.migistus_session;
-
-    if (!token) {
-      return res.status(401).json({ error: 'Not authenticated' });
-    }
-
-    const session = await getSession(token);
+    const session = await getSessionFromRequest(req);
     if (!session) {
       return res.status(401).json({ error: 'Invalid session' });
     }

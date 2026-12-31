@@ -20,6 +20,7 @@ function isBetaExemptPath(pathname: string): boolean {
     || pathname.startsWith('/kingdom')
     || pathname === '/moderation'
     || pathname === '/admin-login'
+    || pathname === '/admin-first-login'
     || pathname === '/admin-forgot-password'
     || pathname === '/admin-dashboard';
 }

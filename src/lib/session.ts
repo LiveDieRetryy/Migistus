@@ -15,6 +15,8 @@ export interface Session {
   staffRole?: StaffRole;
   realStaffRole?: StaffRole;
   staffViewOnly?: boolean;
+  passwordResetRequired?: boolean;
+  staffProvisional?: boolean;
   staffAllowedPermissions?: string[];
   staffDeniedPermissions?: string[];
   createdAt: number;
@@ -113,7 +115,7 @@ export async function createSession(
   username: string, 
   email: string, 
   tier: string,
-  metadata?: { ipAddress?: string; userAgent?: string }
+  metadata?: { ipAddress?: string; userAgent?: string; expectedAuthVersion?: number }
 ): Promise<string> {
   const token = generateSessionToken();
   const now = Date.now();
@@ -133,7 +135,8 @@ export async function createSession(
     // Production: Store in database
     try {
       const db = await getDb();
-      await db.createSession(userId, token, new Date(expiresAt), metadata);
+      const created = await db.createSession(userId, token, new Date(expiresAt), metadata);
+      if (!created) throw new Error('Session creation rejected after credential change');
       console.log('✅ Session created in database:', token.substring(0, 8) + '...');
     } catch (error) {
       console.error('❌ Failed to create session in database:', error);
@@ -170,9 +173,15 @@ export async function getSession(token: string): Promise<Session | null> {
         username: dbSession.username,
         email: dbSession.email,
         tier: dbSession.tier || 'Initiate',
-        staffRole: dbSession.staff_role || (dbSession.tier === 'Admin' ? 'super_admin' : undefined),
+        staffRole: dbSession.staff_role || (
+          dbSession.tier === 'Admin' && isMasterAdminEmail(dbSession.email)
+            ? 'super_admin'
+            : undefined
+        ),
         staffAllowedPermissions: dbSession.staff_allowed_permissions || [],
         staffDeniedPermissions: dbSession.staff_denied_permissions || [],
+        passwordResetRequired: dbSession.password_reset_required === true,
+        staffProvisional: dbSession.staff_provisional === true,
         createdAt: new Date(dbSession.created_at).getTime(),
         expiresAt: new Date(dbSession.expires_at).getTime(),
         lastActivity: Date.now(),
@@ -233,12 +242,20 @@ export function getSessionToken(req: Pick<IncomingMessage, 'headers'>): string |
 /**
  * Get session from request
  */
-export async function getSessionFromRequest(req: Pick<IncomingMessage, 'headers'>): Promise<Session | null> {
+export async function getSetupSessionFromRequest(req: Pick<IncomingMessage, 'headers'>): Promise<Session | null> {
   const token = getSessionToken(req);
   if (!token) {
     return null;
   }
   return await getSession(token);
+}
+
+export async function getSessionFromRequest(req: Pick<IncomingMessage, 'headers'>): Promise<Session | null> {
+  const session = await getSetupSessionFromRequest(req);
+  if (!session || session.passwordResetRequired || session.staffProvisional) {
+    return null;
+  }
+  return session;
 }
 
 /**
@@ -299,6 +316,14 @@ export async function requireAdmin(req: NextApiRequest, res: NextApiResponse): P
   if (!session) {
     return null;
   }
+  if (session.passwordResetRequired || session.staffProvisional) {
+    res.status(403).json({
+      success: false,
+      error: 'Complete first-login password setup before accessing staff APIs',
+      code: 'STAFF_FIRST_LOGIN_REQUIRED',
+    });
+    return null;
+  }
   
   if (session.tier !== 'Admin') {
     res.status(403).json({ 
@@ -311,7 +336,15 @@ export async function requireAdmin(req: NextApiRequest, res: NextApiResponse): P
 
   const { hasStaffPermission, requiredPermissionForApi } = await import('./staffRoles');
   const { getStaffViewRole } = await import('./staffViewMode');
-  const realRole = session.staffRole || 'super_admin';
+  const realRole = session.staffRole;
+  if (!realRole) {
+    res.status(403).json({
+      success: false,
+      error: 'This staff account has no authorized role',
+      code: 'STAFF_ROLE_REQUIRED',
+    });
+    return null;
+  }
   const viewRole = realRole === 'super_admin' && isMasterAdminEmail(session.email)
     ? getStaffViewRole(req)
     : null;

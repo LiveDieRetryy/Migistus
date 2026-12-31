@@ -85,6 +85,11 @@ const nextConfig = {
         permanent: false,
       },
       {
+        source: '/admin-first-login',
+        destination: `${kingdomUrl}/admin-first-login`,
+        permanent: false,
+      },
+      {
         source: '/admin-dashboard',
         destination: `${kingdomUrl}/kingdom`,
         permanent: false,

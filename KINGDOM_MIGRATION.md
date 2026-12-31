@@ -63,6 +63,13 @@ methods, request bodies, multipart uploads, and response headers.
 - The Master Admin can assign roles, grant/deny individual tasks, inspect audit
   and security events, revoke sessions/trusted devices, and resolve approval
   requests from `/kingdom/system-status`.
+- Staff accounts use a formal chain of command with supervisors and direct
+  reports. Master Admin can invite, deactivate, remove, reassign, and override
+  individual staff permissions from the same command center.
+- Staff invitations contain a one-time 24-hour temporary password. Successful
+  first login still requires email MFA and then routes to mandatory password
+  and profile setup. Provisional sessions are blocked from every operational
+  API until setup is completed.
 - `PUBLIC_KINGDOM_REDIRECT` controls public Admin UI routing. It defaults to
   enabled; set it to `false` on the public project for immediate rollback to
   the retained `/kingdom` pages after redeploy.
@@ -105,8 +112,8 @@ npm run build:kingdom
 npm run smoke:kingdom
 ```
 
-`audit:kingdom` traces the 32 Kingdom, staff, and login page entry points
-through 60 shared dependencies and verifies that all 72 current API references
+`audit:kingdom` traces the Kingdom, staff, and login page entry points through
+their shared dependencies and verifies that every current API reference
 resolve to an
 existing backend route. The counts are intentionally checked in the generated
 `kingdom-app/migration-audit.json` report.

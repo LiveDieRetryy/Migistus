@@ -4,6 +4,7 @@ import { clearSessionCookie, requireAuth } from '@/lib/session';
 import { db } from '@/lib/db';
 import { BCRYPT_COST, validateNewPassword } from '@/lib/passwords';
 import { revokeTrustedAdminDevices } from '@/lib/trustedDevices';
+import { sql } from '@vercel/postgres';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -61,10 +62,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     await db.updateUser(session.userId, {
       passwordHash: hashedPassword,
       passwordResetRequired: false,
+      authVersionIncrement: true,
     });
     await db.deleteUserSessions(session.userId);
     if (session.tier === 'Admin') {
       await revokeTrustedAdminDevices(session.userId);
+      await sql`UPDATE admin_mfa_challenges SET used_at = CURRENT_TIMESTAMP WHERE user_id = ${session.userId} AND used_at IS NULL`;
     }
     clearSessionCookie(res);
     await db.queueEmail({

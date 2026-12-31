@@ -5,6 +5,7 @@ import { isStaffRole } from '@/lib/staffRoles';
 import { db } from '@/lib/db';
 import { getClientIp } from '@/lib/rateLimit';
 import { isMasterAdminEmail } from '@/lib/adminEmail';
+import { assertValidSupervisor } from '@/lib/staffHierarchy';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await requireAdmin(req, res);
@@ -18,13 +19,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       SELECT
         u.id, u.username, u.email, u.created_at, u.last_login,
         COALESCE(sp.role, 'super_admin') AS role,
-        COALESCE(sp.active, true) AS active
+        COALESCE(sp.active, true) AS active,
+        sp.supervisor_id,
+        sp.title,
+        sp.provisional
       FROM users u
       LEFT JOIN staff_profiles sp ON sp.user_id = u.id
       WHERE u.tier = 'Admin'
       ORDER BY u.created_at
     `;
-    return res.status(200).json({ staff: result.rows });
+    return res.status(200).json({
+      staff: result.rows.map((member) => ({
+        ...member,
+        is_master: isMasterAdminEmail(member.email),
+      })),
+    });
   }
 
   if (req.method !== 'POST') {
@@ -35,27 +44,50 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const userId = Number(req.body?.userId);
   const role = req.body?.role;
   const active = req.body?.active !== false;
+  const supervisorId = req.body?.supervisorId === null || req.body?.supervisorId === ''
+    ? null
+    : Number(req.body?.supervisorId);
   if (!Number.isInteger(userId) || !isStaffRole(role)) {
     return res.status(400).json({ error: 'Valid userId and role are required' });
   }
   if (userId === session.userId && (role !== 'super_admin' || !active)) {
     return res.status(409).json({ error: 'You cannot demote or deactivate your current Super Admin account' });
   }
+  if (supervisorId !== null && !Number.isInteger(supervisorId)) {
+    return res.status(400).json({ error: 'Supervisor must be a valid staff account' });
+  }
+  try {
+    await assertValidSupervisor(userId, supervisorId);
+  } catch (error) {
+    return res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid supervisor' });
+  }
 
   const target = await db.getUserById(userId);
   if (!target || target.tier !== 'Admin') {
     return res.status(404).json({ error: 'Admin staff account not found' });
+  }
+  if (role === 'super_admin' && !isMasterAdminEmail(target.email)) {
+    return res.status(403).json({ error: 'Only the Master Admin account can hold Super Admin authority' });
   }
 
   if (role === 'super_admin' && active) {
     await sql`DELETE FROM staff_profiles WHERE user_id = ${userId}`;
   } else {
     await sql`
-      INSERT INTO staff_profiles (user_id, role, active, created_by)
-      VALUES (${userId}, ${role}, ${active}, ${session.userId})
+      INSERT INTO staff_profiles (user_id, role, active, created_by, supervisor_id, title)
+      VALUES (
+        ${userId},
+        ${role},
+        ${active},
+        ${session.userId},
+        ${supervisorId},
+        ${String(req.body?.title || '').trim() || null}
+      )
       ON CONFLICT (user_id) DO UPDATE SET
         role = ${role},
         active = ${active},
+        supervisor_id = ${supervisorId},
+        title = COALESCE(${String(req.body?.title || '').trim() || null}, title),
         updated_at = CURRENT_TIMESTAMP
     `;
   }

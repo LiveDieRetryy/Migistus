@@ -14,12 +14,15 @@ import {
   recordStaffSecurityEvent,
 } from '@/lib/trustedDevices';
 import { staffPortalPath, type StaffRole } from '@/lib/staffRoles';
+import { isMasterAdminEmail } from '@/lib/adminEmail';
 
 const hashCode = (code: string) => createHash('sha256').update(code).digest('hex');
 
-async function resolveStaffRole(userId: number): Promise<StaffRole> {
+async function resolveStaffRole(userId: number, email: string): Promise<StaffRole> {
   const profile = await db.getStaffRole(userId);
-  return profile?.role || 'super_admin';
+  if (profile?.role) return profile.role;
+  if (isMasterAdminEmail(email)) return 'super_admin';
+  throw new Error('Staff account has no authorized role profile');
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -64,7 +67,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(400).json({ error: 'Enter the 6-digit code or a recovery code' });
     }
     const challenge = await sql`
-      SELECT c.*, u.username, u.email, u.tier
+      SELECT c.*, u.username, u.email, u.tier, u.is_active, u.password_reset_required,
+        u.auth_version AS current_auth_version
       FROM admin_mfa_challenges c
       JOIN users u ON u.id = c.user_id
       WHERE c.id = ${challengeId}::uuid
@@ -99,22 +103,77 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         WHERE id = ${challengeId}::uuid
       `;
       if (Number(current.attempts) >= 4) {
-        await sql`UPDATE admin_mfa_challenges SET used_at = CURRENT_TIMESTAMP WHERE id = ${challengeId}::uuid`;
+        const claimedChallenge = await sql`
+          UPDATE admin_mfa_challenges
+          SET used_at = CURRENT_TIMESTAMP
+          WHERE id = ${challengeId}::uuid
+            AND used_at IS NULL
+            AND expires_at > CURRENT_TIMESTAMP
+            AND auth_version = (
+              SELECT auth_version
+              FROM users
+              WHERE id = (SELECT user_id FROM admin_mfa_challenges WHERE id = ${challengeId}::uuid)
+            )
+          RETURNING id
+        `;
+        if (!claimedChallenge.rows[0]) {
+          return res.status(400).json({ error: 'Verification code expired or was already used' });
+        }
       }
       return res.status(401).json({ error: 'Invalid verification code' });
     }
-    await sql`UPDATE admin_mfa_challenges SET used_at = CURRENT_TIMESTAMP WHERE id = ${challengeId}::uuid`;
+    const claimedChallenge = await sql`
+      UPDATE admin_mfa_challenges
+      SET used_at = CURRENT_TIMESTAMP
+      WHERE id = ${challengeId}::uuid
+        AND used_at IS NULL
+        AND expires_at > CURRENT_TIMESTAMP
+        AND auth_version = (
+          SELECT auth_version
+          FROM users
+          WHERE id = (SELECT user_id FROM admin_mfa_challenges WHERE id = ${challengeId}::uuid)
+        )
+      RETURNING id
+    `;
+    if (!claimedChallenge.rows[0]) {
+      return res.status(400).json({ error: 'Verification code expired or was already used' });
+    }
     const currentStaffProfile = await db.getStaffRole(current.user_id);
-    if (currentStaffProfile?.active === false) {
+    if (current.is_active === false || (currentStaffProfile && currentStaffProfile.active === false)) {
       return res.status(403).json({ error: 'This staff account is inactive' });
     }
-    const currentRole = await resolveStaffRole(current.user_id);
+    if (current.password_reset_required === true && currentStaffProfile?.provisional !== true) {
+      return res.status(403).json({ error: 'A password reset is required before signing in' });
+    }
+    if (!currentStaffProfile && !isMasterAdminEmail(current.email)) {
+      return res.status(403).json({ error: 'This staff account has no assigned role' });
+    }
+    if (currentStaffProfile?.provisional === true) {
+      const invitation = await sql`
+        UPDATE staff_invitations
+        SET used_at = CURRENT_TIMESTAMP
+        WHERE user_id = ${current.user_id}
+          AND used_at IS NULL
+          AND expires_at > CURRENT_TIMESTAMP
+        RETURNING id
+      `;
+      if (!invitation.rows[0]) {
+        return res.status(403).json({ error: 'Temporary staff invitation expired. Contact the Master Admin.' });
+      }
+    }
+    let currentRole: StaffRole;
+    try {
+      currentRole = await resolveStaffRole(current.user_id, current.email);
+    } catch (error) {
+      return res.status(403).json({ error: error instanceof Error ? error.message : 'Unauthorized staff account' });
+    }
     const token = await createSession(current.user_id, current.username, current.email, current.tier, {
       ipAddress: getClientIp(req),
       userAgent: req.headers['user-agent'],
+      expectedAuthVersion: Number(current.current_auth_version),
     });
     setSessionCookie(res, token, current.tier);
-    if (trustDevice === true) {
+    if (trustDevice === true && currentStaffProfile?.provisional !== true) {
       await createTrustedAdminDevice(res, current.user_id, req);
       try {
         await recordStaffSecurityEvent({
@@ -153,7 +212,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       success: true,
       mfaVerified: true,
       staffRole: currentRole,
-      portalPath: staffPortalPath(currentRole),
+      portalPath: currentStaffProfile?.provisional
+        ? '/admin-first-login'
+        : staffPortalPath(currentRole),
+      passwordSetupRequired: currentStaffProfile?.provisional === true,
     });
   }
 
@@ -173,32 +235,55 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (
       !adminUser ||
       adminUser.tier !== "Admin" ||
+      adminUser.is_active === false ||
       !passwordHash ||
       !(await bcrypt.compare(password, passwordHash))
     ) {
       return res.status(401).json({ error: "Invalid admin credentials" });
     }
-    if (adminUser.password_reset_required === true) {
+    const staffProfile = await db.getStaffRole(adminUser.id);
+    if (staffProfile && staffProfile.active === false) {
+      return res.status(403).json({ error: 'This staff account is inactive' });
+    }
+    if (!staffProfile && !isMasterAdminEmail(adminUser.email)) {
+      return res.status(403).json({ error: 'This staff account has no assigned role' });
+    }
+    if (adminUser.password_reset_required === true && staffProfile?.provisional !== true) {
       return res.status(403).json({
         error: 'A security update requires you to reset your password before signing in.',
         code: 'PASSWORD_RESET_REQUIRED',
       });
     }
-    const staffProfile = await db.getStaffRole(adminUser.id);
-    if (staffProfile && staffProfile.active === false) {
-      return res.status(403).json({ error: 'This staff account is inactive' });
+    if (staffProfile?.provisional === true) {
+      const invitation = await sql`
+        SELECT id FROM staff_invitations
+        WHERE user_id = ${adminUser.id}
+          AND used_at IS NULL
+          AND expires_at > CURRENT_TIMESTAMP
+        ORDER BY created_at DESC
+        LIMIT 1
+      `;
+      if (!invitation.rows[0]) {
+        return res.status(403).json({ error: 'Temporary staff invitation expired. Contact the Master Admin.' });
+      }
     }
-    const staffRole = await resolveStaffRole(adminUser.id);
+    let staffRole: StaffRole;
+    try {
+      staffRole = await resolveStaffRole(adminUser.id, adminUser.email);
+    } catch (error) {
+      return res.status(403).json({ error: error instanceof Error ? error.message : 'Unauthorized staff account' });
+    }
     if (needsPasswordRehash(passwordHash)) {
       await db.updateUser(adminUser.id, {
         passwordHash: await bcrypt.hash(password, BCRYPT_COST),
       });
     }
 
-    if (await isTrustedAdminDevice(req, adminUser.id)) {
+    if (adminUser.password_reset_required !== true && await isTrustedAdminDevice(req, adminUser.id)) {
       const token = await createSession(adminUser.id, adminUser.username, adminUser.email, 'Admin', {
         ipAddress: getClientIp(req),
         userAgent: req.headers['user-agent'],
+        expectedAuthVersion: Number(adminUser.auth_version || 0),
       });
       setSessionCookie(res, token, 'Admin');
       try {
@@ -224,8 +309,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const code = randomInt(100000, 1000000).toString();
     const challengeId = randomUUID();
     await sql`
-      INSERT INTO admin_mfa_challenges (id, user_id, code_hash, expires_at)
-      VALUES (${challengeId}::uuid, ${adminUser.id}, ${hashCode(code)}, CURRENT_TIMESTAMP + INTERVAL '10 minutes')
+      INSERT INTO admin_mfa_challenges (id, user_id, code_hash, auth_version, expires_at)
+      VALUES (
+        ${challengeId}::uuid,
+        ${adminUser.id},
+        ${hashCode(code)},
+        ${Number(adminUser.auth_version || 0)},
+        CURRENT_TIMESTAMP + INTERVAL '10 minutes'
+      )
     `;
     await sendEmail({
       to: adminUser.email,
@@ -241,6 +332,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       maskedEmail: adminUser.email.replace(/(^.).*(@.*$)/, '$1***$2'),
       user: sanitizeAdminUser(adminUser),
       staffRole,
+      passwordSetupRequired: adminUser.password_reset_required === true,
     });
   } catch (error) {
     console.error("Admin login error:", error);

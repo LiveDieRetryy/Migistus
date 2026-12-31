@@ -1,13 +1,10 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
-import { getSessionToken, getSession } from '@/lib/session';
+import { getSessionFromRequest } from '@/lib/session';
 
 const getUserFromSession = async (req: NextApiRequest): Promise<number | null> => {
   try {
-    const sessionToken = getSessionToken(req);
-    if (!sessionToken) return null;
-    
-    const session = await getSession(sessionToken);
+    const session = await getSessionFromRequest(req);
     if (!session) {
       console.log('No valid session found');
       return null;

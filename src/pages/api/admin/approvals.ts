@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { randomUUID } from 'crypto';
 import { sql } from '@vercel/postgres';
-import { getSessionFromRequest, requireAdmin } from '@/lib/session';
+import { getSessionFromRequest } from '@/lib/session';
 import { getClientIp } from '@/lib/rateLimit';
 import { isMasterAdminEmail } from '@/lib/adminEmail';
 
@@ -9,6 +9,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const session = await getSessionFromRequest(req);
   if (!session || session.tier !== 'Admin') {
     return res.status(401).json({ error: 'Admin authentication required' });
+  }
+  if (!session.staffRole) {
+    return res.status(403).json({ error: 'Staff role required' });
+  }
+  if (session.passwordResetRequired || session.staffProvisional) {
+    return res.status(403).json({ error: 'Complete first-login password setup before staff access' });
   }
 
   if (req.method === 'GET') {
@@ -18,8 +24,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       JOIN users requester ON requester.id = a.requested_by
       LEFT JOIN users approver ON approver.id = a.approved_by
       WHERE (
-        ${session.staffRole || 'super_admin'} = 'super_admin'
+        ${session.staffRole} = 'super_admin'
         OR a.requested_by = ${session.userId}
+        OR EXISTS (
+          SELECT 1
+          FROM staff_profiles requester_profile
+          WHERE requester_profile.user_id = a.requested_by
+            AND requester_profile.supervisor_id = ${session.userId}
+        )
       )
       ORDER BY a.created_at DESC
       LIMIT 200
@@ -29,13 +41,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (req.method === 'POST') {
     if (req.body?.decision) {
-      const approver = await requireAdmin(req, res);
-      if (!approver
-        || (approver.staffRole || 'super_admin') !== 'super_admin'
-        || !isMasterAdminEmail(approver.email)) {
-        if (approver) res.status(403).json({ error: 'Only the Master Admin can decide approval requests' });
-        return;
-      }
       const id = String(req.body.id || '');
       const decision = String(req.body.decision);
       if (!['approved', 'rejected'].includes(decision) || !id) {
@@ -50,6 +55,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           AND status = 'pending'
           AND expires_at > CURRENT_TIMESTAMP
           AND requested_by <> ${session.userId}
+          AND (
+            ${isMasterAdminEmail(session.email)}
+            OR requested_by IN (
+              SELECT user_id
+              FROM staff_profiles
+              WHERE supervisor_id = ${session.userId}
+            )
+          )
         RETURNING *
       `;
       if (!result.rows[0]) {

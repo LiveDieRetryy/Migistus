@@ -64,7 +64,7 @@ export const db = {
 
   async getStaffRole(userId: number) {
     const result = await sql`
-      SELECT role, active
+      SELECT role, active, provisional, supervisor_id, title
       FROM staff_profiles
       WHERE user_id = ${userId}
       LIMIT 1
@@ -173,6 +173,7 @@ export const db = {
         stripe_subscription_status = COALESCE(${updateFields.stripe_subscription_status !== undefined ? updateFields.stripe_subscription_status : null}, stripe_subscription_status),
         subscription_current_period_end = COALESCE(${updateFields.subscription_current_period_end !== undefined ? updateFields.subscription_current_period_end : null}, subscription_current_period_end),
         password_hash = COALESCE(${updateFields.password_hash || null}, password_hash),
+        auth_version = auth_version + ${data.authVersionIncrement === true ? 1 : 0},
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ${id}
       RETURNING *
@@ -209,14 +210,19 @@ export const db = {
     userId: number,
     sessionId: string,
     expiresAt: Date,
-    metadata?: { ipAddress?: string; userAgent?: string }
+    metadata?: { ipAddress?: string; userAgent?: string; expectedAuthVersion?: number }
   ) {
     const result = await sql`
       INSERT INTO sessions (session_id, user_id, expires_at, ip_address, user_agent, last_seen_at)
-      VALUES (
+      SELECT
         ${sessionId}, ${userId}, ${expiresAt.toISOString()},
         ${metadata?.ipAddress || null}, ${metadata?.userAgent || null}, CURRENT_TIMESTAMP
-      )
+      FROM users
+      WHERE id = ${userId}
+        AND (
+          ${metadata?.expectedAuthVersion ?? null}::int IS NULL
+          OR auth_version = ${metadata?.expectedAuthVersion ?? null}
+        )
       RETURNING *
     `;
     return result.rows[0];
@@ -237,6 +243,7 @@ export const db = {
       SELECT s.*, u.*,
         sp.role AS staff_role,
         sp.active AS staff_active,
+        sp.provisional AS staff_provisional,
         ARRAY(
           SELECT permission
           FROM staff_permission_overrides
@@ -253,7 +260,12 @@ export const db = {
       WHERE s.session_id = ${sessionId}
         AND s.expires_at > CURRENT_TIMESTAMP
         AND s.revoked_at IS NULL
+        AND COALESCE(u.is_active, true) = true
         AND (u.tier <> 'Admin' OR sp.user_id IS NULL OR sp.active = true)
+        AND (
+          u.password_reset_required IS NOT TRUE
+          OR sp.provisional = true
+        )
       LIMIT 1
     `;
     return result.rows[0] || null;

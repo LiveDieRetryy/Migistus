@@ -65,6 +65,7 @@ for (const sourcePath of kingdomPages) {
 for (const page of [
   'admin-login.tsx',
   'admin-forgot-password.tsx',
+  'admin-first-login.tsx',
   'reset-password.tsx',
   'moderation.tsx',
 ]) {

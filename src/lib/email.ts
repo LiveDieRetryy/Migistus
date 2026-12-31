@@ -171,6 +171,20 @@ const luxuryEmailWrapper = (content: string, title: string) => `
 `;
 
 export const emailTemplates = {
+  staffInvitation: (username: string, email: string, temporaryPassword: string, loginUrl: string) => ({
+    subject: 'Your MIGISTUS Kingdom Staff Invitation',
+    text: `Welcome ${username}.\n\nYou have been invited to MIGISTUS Kingdom staff access.\n\nSign in: ${loginUrl}\nEmail: ${email}\nTemporary password: ${temporaryPassword}\n\nThis temporary password expires in 24 hours and must be changed after first sign-in. MFA is required. Do not forward this email.`,
+    html: luxuryEmailWrapper(`
+      <h2 style="font-family:'Cinzel',serif;color:#FFD700;font-size:24px">Kingdom Staff Invitation</h2>
+      <p style="color:#d4d4d8;line-height:1.8">Welcome ${escapeHtml(username)}. You have been invited to the MIGISTUS Kingdom staff system.</p>
+      <div style="padding:20px;border:1px solid rgba(255,215,0,.25);border-radius:10px;background:rgba(255,215,0,.06)">
+        <p style="color:#a1a1aa">Email</p><p style="color:#fff">${escapeHtml(email)}</p>
+        <p style="color:#a1a1aa">Temporary password</p><p style="font-family:monospace;color:#FFD700;font-size:18px">${escapeHtml(temporaryPassword)}</p>
+      </div>
+      <p style="color:#d4d4d8;line-height:1.8">This password expires in 24 hours and after first successful sign-in. You must complete MFA and change it immediately. Do not forward this email.</p>
+      <p><a href="${loginUrl}" style="display:inline-block;padding:14px 22px;background:#FFD700;color:#000;border-radius:8px;text-decoration:none;font-weight:700">Open Kingdom Staff Sign In</a></p>
+    `, 'MIGISTUS Kingdom Staff Invitation'),
+  }),
   welcome: (username: string, loginUrl: string) => ({
     subject: 'Welcome to MIGISTUS - Join The Guilded Marketplace',
     text: `Welcome to MIGISTUS, ${username}!\n\nThank you for joining The Guilded Marketplace. Your account is ready!\n\nYou can now:\n- Vote on curated products\n- Participate in exclusive Community Drops\n- Connect with our community\n- Track your orders\n- Explore premium collections\n\nGet Started: ${loginUrl}\n\nBest regards,\nThe MIGISTUS Team`,

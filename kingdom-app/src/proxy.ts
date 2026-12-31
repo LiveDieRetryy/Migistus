@@ -40,6 +40,12 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(loginUrl);
     }
     const role = data.user.staffRole || 'super_admin';
+    if (data.user.passwordResetRequired && pathname !== '/admin-first-login') {
+      return NextResponse.redirect(new URL('/admin-first-login', request.url));
+    }
+    if (pathname === '/admin-first-login' && !data.user.passwordResetRequired) {
+      return NextResponse.redirect(new URL(`/staff/${role.replace('_', '-')}`, request.url));
+    }
     if (pathname.startsWith('/kingdom') && role !== 'super_admin') {
       const suffix = pathname === '/kingdom' ? '' : pathname.slice('/kingdom'.length);
       return NextResponse.redirect(

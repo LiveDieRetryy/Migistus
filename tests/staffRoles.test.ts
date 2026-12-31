@@ -5,6 +5,7 @@ import {
   requiredPermissionForApi,
   staffPortalPath,
 } from '@/lib/staffRoles';
+import { generateTemporaryPassword } from '@/lib/staffInvitations';
 
 test('staff roles are least-privileged and Super Admin retains full access', () => {
   assert.equal(hasStaffPermission('support', 'support.manage'), true);
@@ -30,4 +31,12 @@ test('Admin endpoint permissions and staff landing pages are stable', () => {
   assert.equal(requiredPermissionForApi('/api/marketing/campaigns', 'POST'), 'marketing.manage');
   assert.equal(staffPortalPath('supplier_reviewer'), '/staff/supplier-reviewer');
   assert.equal(staffPortalPath('super_admin'), '/kingdom');
+});
+
+test('temporary staff passwords are URL-safe, long, and regenerated', () => {
+  const first = generateTemporaryPassword();
+  const second = generateTemporaryPassword();
+  assert.equal(first.length, 20);
+  assert.match(first, /^[A-Za-z0-9_-]+$/);
+  assert.notEqual(first, second);
 });

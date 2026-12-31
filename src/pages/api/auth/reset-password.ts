@@ -8,6 +8,7 @@ import { getClientIp, isRateLimited } from "@/lib/rateLimit";
 import { isMasterAdminEmail } from "@/lib/adminEmail";
 import { APP_URL, assertSafePublicUrl } from "@/lib/email";
 import { revokeTrustedAdminDevices } from "@/lib/trustedDevices";
+import { sql } from '@vercel/postgres';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -122,10 +123,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     await db.updateUser(user.id, {
       passwordHash: hashedPassword,
       passwordResetRequired: false,
+      authVersionIncrement: true,
     });
     await db.deleteUserSessions(user.id);
     if (user.tier === 'Admin') {
       await revokeTrustedAdminDevices(user.id);
+      await sql`UPDATE admin_mfa_challenges SET used_at = CURRENT_TIMESTAMP WHERE user_id = ${user.id} AND used_at IS NULL`;
     }
     try {
       await db.queueEmail({

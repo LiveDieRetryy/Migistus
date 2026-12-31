@@ -53,6 +53,7 @@ async function listKingdomPages() {
     ...kingdom,
     path.join(pageRoot, 'moderation.tsx'),
     path.join(pageRoot, 'admin-login.tsx'),
+    path.join(pageRoot, 'admin-first-login.tsx'),
     path.join(pageRoot, 'admin-forgot-password.tsx'),
     path.join(pageRoot, 'reset-password.tsx'),
     path.join(pageRoot, 'staff', '[role].tsx'),

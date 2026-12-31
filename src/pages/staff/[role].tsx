@@ -73,6 +73,8 @@ export default function StaffPortalPage() {
     action: string;
     status: string;
     created_at: string;
+    requested_by: number;
+    requested_by_name: string;
   }>>([]);
 
   useEffect(() => {
@@ -170,10 +172,48 @@ export default function StaffPortalPage() {
                   .slice(0, 8)
                   .map((approval) => (
                     <div key={approval.id} className="flex justify-between gap-4 border-t border-yellow-500/10 pt-2">
-                      <span>{approval.action}</span>
-                      <span className={approval.status === 'approved' ? 'text-green-300' : 'text-yellow-300'}>
-                        {approval.status === 'approved' ? 'Approved — retry action' : 'Pending Master Admin'}
-                      </span>
+                      <span>{approval.action} · {approval.requested_by_name}</span>
+                      <div className="flex items-center gap-2">
+                        <span className={approval.status === 'approved' ? 'text-green-300' : 'text-yellow-300'}>
+                          {approval.status === 'approved' ? 'Approved — retry action' : 'Pending approval'}
+                        </span>
+                        {!user?.staffViewOnly
+                          && approval.status === 'pending'
+                          && Number(approval.requested_by) !== Number(user?.id) && (
+                          <>
+                            <button
+                              onClick={async () => {
+                                const response = await fetch('/api/admin/approvals', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ id: approval.id, decision: 'approved' }),
+                                });
+                                if (response.ok) setApprovals((current) => current.map((item) =>
+                                  item.id === approval.id ? { ...item, status: 'approved' } : item
+                                ));
+                              }}
+                              className="rounded bg-green-600 px-2 py-1 text-xs text-white"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              onClick={async () => {
+                                const response = await fetch('/api/admin/approvals', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ id: approval.id, decision: 'rejected' }),
+                                });
+                                if (response.ok) setApprovals((current) => current.map((item) =>
+                                  item.id === approval.id ? { ...item, status: 'rejected' } : item
+                                ));
+                              }}
+                              className="rounded bg-red-600 px-2 py-1 text-xs text-white"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   ))}
               </div>

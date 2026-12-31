@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
-import { getSessionFromRequest } from '@/lib/session';
+import { getSetupSessionFromRequest } from '@/lib/session';
 import { getStaffViewRole } from '@/lib/staffViewMode';
 import { isMasterAdminEmail } from '@/lib/adminEmail';
 
@@ -11,7 +11,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   res.setHeader('Cache-Control', 'no-store');
-  const session = await getSessionFromRequest(req);
+  const session = await getSetupSessionFromRequest(req);
   if (!session) {
     return res.status(200).json({ authenticated: false, user: null });
   }
@@ -33,6 +33,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         : session.staffRole,
       realStaffRole: session.staffRole,
       staffViewOnly: isMasterAdminEmail(user.email) && Boolean(getStaffViewRole(req)),
+      passwordResetRequired: user.password_reset_required === true,
       isMasterAdmin: isMasterAdminEmail(user.email),
       firstName: user.first_name || '',
       lastName: user.last_name || '',

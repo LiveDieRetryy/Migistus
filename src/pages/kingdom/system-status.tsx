@@ -19,6 +19,21 @@ type SecurityEvent = {
   created_at: string;
 };
 
+function staffDepth(member: any, staff: any[]): number {
+  let supervisorId = member.supervisor_id;
+  let depth = 0;
+  const visited = new Set<number>();
+  while (supervisorId && depth < 20) {
+    if (visited.has(Number(supervisorId))) break;
+    visited.add(Number(supervisorId));
+    const supervisor = staff.find((item) => Number(item.id) === Number(supervisorId));
+    if (!supervisor) break;
+    depth += 1;
+    supervisorId = supervisor.supervisor_id;
+  }
+  return depth;
+}
+
 export default function KingdomSystemStatus() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -34,6 +49,16 @@ export default function KingdomSystemStatus() {
     defaults: Record<string, string[]>;
     overrides: Array<{ user_id: number; permission: string; allowed: boolean }>;
   }>({ tasks: [], defaults: {}, overrides: [] });
+  const [newStaff, setNewStaff] = useState({
+    email: '',
+    username: '',
+    firstName: '',
+    lastName: '',
+    title: '',
+    role: 'support',
+    supervisorId: '',
+  });
+  const [staffActionError, setStaffActionError] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -209,12 +234,97 @@ export default function KingdomSystemStatus() {
 
         <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5">
           <h2 className="text-xl font-semibold">Staff roles</h2>
+          <div className="mt-4 rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-4">
+            <h3 className="font-semibold text-yellow-200">Invite new staff member</h3>
+            <p className="mt-1 text-xs text-zinc-400">A 24-hour temporary password is emailed to the staff member. First sign-in requires MFA and immediate password replacement.</p>
+            {staffActionError && <p className="mt-3 rounded bg-red-500/10 p-2 text-sm text-red-300">{staffActionError}</p>}
+            <form
+              className="mt-4 grid gap-3 md:grid-cols-2"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                setStaffActionError('');
+                const response = await fetch('/api/admin/staff-accounts', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    ...newStaff,
+                    supervisorId: newStaff.supervisorId || null,
+                  }),
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                  setStaffActionError(data.error || 'Failed to invite staff member');
+                  return;
+                }
+                if (data.temporaryPassword) {
+                  alert(`Email delivery failed. Temporary password: ${data.temporaryPassword}\nSend it through a secure channel and do not reuse it.`);
+                } else {
+                  alert('Staff invitation sent successfully.');
+                }
+                setNewStaff({
+                  email: '', username: '', firstName: '', lastName: '',
+                  title: '', role: 'support', supervisorId: '',
+                });
+                await load();
+              }}
+            >
+              <input required type="email" placeholder="Work email" value={newStaff.email} onChange={(event) => setNewStaff((value) => ({ ...value, email: event.target.value }))} className="rounded bg-zinc-800 px-3 py-2 text-sm" />
+              <input required placeholder="Username" value={newStaff.username} onChange={(event) => setNewStaff((value) => ({ ...value, username: event.target.value }))} className="rounded bg-zinc-800 px-3 py-2 text-sm" />
+              <input placeholder="First name" value={newStaff.firstName} onChange={(event) => setNewStaff((value) => ({ ...value, firstName: event.target.value }))} className="rounded bg-zinc-800 px-3 py-2 text-sm" />
+              <input placeholder="Last name" value={newStaff.lastName} onChange={(event) => setNewStaff((value) => ({ ...value, lastName: event.target.value }))} className="rounded bg-zinc-800 px-3 py-2 text-sm" />
+              <input placeholder="Job title" value={newStaff.title} onChange={(event) => setNewStaff((value) => ({ ...value, title: event.target.value }))} className="rounded bg-zinc-800 px-3 py-2 text-sm" />
+              <select value={newStaff.role} onChange={(event) => setNewStaff((value) => ({ ...value, role: event.target.value }))} className="rounded bg-zinc-800 px-3 py-2 text-sm">
+                <option value="support">Support</option>
+                <option value="supplier_reviewer">Supplier Reviewer</option>
+                <option value="operations">Operations</option>
+                <option value="finance">Finance</option>
+                <option value="marketing">Marketing</option>
+              </select>
+              <select value={newStaff.supervisorId} onChange={(event) => setNewStaff((value) => ({ ...value, supervisorId: event.target.value }))} className="rounded bg-zinc-800 px-3 py-2 text-sm md:col-span-2">
+                <option value="">Reports directly to Master Admin</option>
+                {staff.map((member) => <option key={member.id} value={member.id}>{member.username} — {member.role}</option>)}
+              </select>
+              <button type="submit" className="rounded-lg bg-yellow-500 px-4 py-2 font-semibold text-black md:col-span-2">Send Staff Invitation</button>
+            </form>
+          </div>
+          <div className="mt-6 rounded-xl border border-zinc-800 bg-black/20 p-4">
+            <h3 className="font-semibold text-yellow-300">Chain of Command</h3>
+            <p className="mt-1 text-xs text-zinc-500">Master Admin → supervisors → assigned staff. Lines represent who can review critical requests from whom.</p>
+            <div className="mt-4 space-y-2">
+              {staff
+                .slice()
+                .sort((a, b) => staffDepth(a, staff) - staffDepth(b, staff))
+                .map((member) => {
+                  const depth = staffDepth(member, staff);
+                  return (
+                    <div
+                      key={`coc-${member.id}`}
+                      className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900/70 p-3"
+                      style={{ marginLeft: Math.min(depth, 6) * 24 }}
+                    >
+                      <span className="text-yellow-400">{member.is_master ? '👑' : depth === 0 ? '◆' : '↳'}</span>
+                      <div>
+                        <p className="text-sm font-medium text-white">{member.username} · {member.role}</p>
+                        <p className="text-xs text-zinc-500">
+                          {member.title || 'Staff member'} · Reports to {staff.find((candidate) => String(candidate.id) === String(member.supervisor_id))?.username || 'Master Admin'}
+                        </p>
+                      </div>
+                      {!member.active && <span className="ml-auto rounded bg-red-500/10 px-2 py-1 text-xs text-red-300">Inactive</span>}
+                      {member.provisional && <span className="ml-auto rounded bg-yellow-500/10 px-2 py-1 text-xs text-yellow-300">Awaiting first login</span>}
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
           <div className="mt-3 space-y-2">
             {staff.map((member) => (
               <div key={member.id} className="flex flex-wrap items-center justify-between gap-3 rounded border border-zinc-800 p-3">
                 <div>
                   <p className="font-medium">{member.username}</p>
                   <p className="text-xs text-zinc-500">{member.email}</p>
+                  <p className="text-xs text-zinc-500">
+                    {member.title || 'No title'} · {member.provisional ? 'Awaiting first login' : 'Active setup'} · Reports to {staff.find((candidate) => String(candidate.id) === String(member.supervisor_id))?.username || 'Master Admin'}
+                  </p>
                 </div>
                 <div className="flex gap-2">
                   <select
@@ -223,18 +333,47 @@ export default function KingdomSystemStatus() {
                       const response = await fetch('/api/admin/staff', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ userId: member.id, role: event.target.value, active: member.active }),
+                        body: JSON.stringify({
+                          userId: member.id,
+                          role: event.target.value,
+                          active: member.active,
+                          supervisorId: member.supervisor_id,
+                          title: member.title,
+                        }),
                       });
                       if (response.ok) await load();
                     }}
                     className="rounded bg-zinc-800 px-3 py-2 text-sm"
                   >
-                    <option value="super_admin">Super Admin</option>
+                    {member.is_master && <option value="super_admin">Super Admin</option>}
                     <option value="support">Support</option>
                     <option value="supplier_reviewer">Supplier Reviewer</option>
                     <option value="operations">Operations</option>
                     <option value="finance">Finance</option>
                     <option value="marketing">Marketing</option>
+                  </select>
+                  <select
+                    value={member.supervisor_id || ''}
+                    onChange={async (event) => {
+                      const response = await fetch('/api/admin/staff', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          userId: member.id,
+                          role: member.role,
+                          active: member.active,
+                          supervisorId: event.target.value || null,
+                          title: member.title,
+                        }),
+                      });
+                      if (response.ok) await load();
+                    }}
+                    className="max-w-48 rounded bg-zinc-800 px-3 py-2 text-sm"
+                  >
+                    <option value="">Reports to Master Admin</option>
+                    {staff.filter((candidate) => candidate.id !== member.id && candidate.active).map((candidate) => (
+                      <option key={candidate.id} value={candidate.id}>{candidate.username}</option>
+                    ))}
                   </select>
                   <button
                     type="button"
@@ -242,7 +381,13 @@ export default function KingdomSystemStatus() {
                       const response = await fetch('/api/admin/staff', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ userId: member.id, role: member.role, active: !member.active }),
+                        body: JSON.stringify({
+                          userId: member.id,
+                          role: member.role,
+                          active: !member.active,
+                          supervisorId: member.supervisor_id,
+                          title: member.title,
+                        }),
                       });
                       if (response.ok) await load();
                     }}
@@ -250,6 +395,23 @@ export default function KingdomSystemStatus() {
                   >
                     {member.active ? 'Deactivate' : 'Activate'}
                   </button>
+                  {!member.is_master && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm(`Remove ${member.username} from Kingdom staff?`)) return;
+                        const response = await fetch('/api/admin/staff-accounts', {
+                          method: 'DELETE',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ userId: member.id }),
+                        });
+                        if (response.ok) await load();
+                      }}
+                      className="rounded border border-zinc-700 px-3 py-2 text-sm text-zinc-300"
+                    >
+                      Remove from Staff
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
