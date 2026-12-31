@@ -16,7 +16,6 @@ import { UserStorage3 as UserStorage } from "@/utils/userStorage";
 import { 
   getStageInfo, 
   getDaysInStage, 
-  processLifecycleTransitions,
   getProductLifecycleStatus,
   DEFAULT_LIFECYCLE_CONFIG
 } from "@/utils/productLifecycle";
@@ -112,15 +111,14 @@ export default function VotingPage() {
       const lifecycleData = lifecycleRes ? await lifecycleRes.json() : null;
 
       // Process lifecycle transitions automatically
-      let allProducts = productsData.products || [];
-      allProducts = processLifecycleTransitions(allProducts, DEFAULT_LIFECYCLE_CONFIG);
+      const allProducts = productsData.products || [];
       
       // Filter only voting stage products
       const votingProducts = allProducts.filter((p: Product) => 
         (p.stage || 'voting') === 'voting'
       );
 
-      const newVotes = votesData.votes || [];
+      const newVotes = Array.isArray(votesData) ? votesData : (votesData.votes || []);
       console.log('📊 Fetched votes:', newVotes.length);
       
       setProducts(votingProducts);

@@ -1,0 +1,75 @@
+/* Display Name Custom Fonts */
+
+/* Import Google Fonts */
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Playfair+Display:ital,wght@1,700&family=Press+Start+2P&family=Creepster&family=Permanent+Marker&family=Lilita+One&family=Cinzel:wght@700&family=Nosifer&display=swap');
+
+/* GG Sans - Discord's Font (using similar alternative) */
+.font-gg-sans {
+  font-family: 'ABC Ginto Normal', 'Whitney', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Tempo - Bold Impact Style */
+.font-tempo {
+  font-family: 'Bebas Neue', 'Impact', Arial Black, sans-serif;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* Sakura - Elegant Asian-inspired */
+.font-sakura {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.03em;
+}
+
+/* Jellybean - Fun Rounded */
+.font-jellybean {
+  font-family: 'Lilita One', 'Comic Sans MS', cursive;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  text-transform: none;
+}
+
+/* Modern - Sleek Contemporary */
+.font-modern {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* Medieval - Gothic Fantasy */
+.font-medieval {
+  font-family: 'Cinzel', 'Old English Text MT', serif;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* 8-Bit - Retro Pixel */
+.font-8-bit {
+  font-family: 'Press Start 2P', 'Courier New', monospace;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  image-rendering: pixelated;
+}
+
+/* Vampyre - Gothic Horror */
+.font-vampyre {
+  font-family: 'Creepster', 'Nosifer', cursive;
+  font-weight: 400;
+  font-style: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Ensure all display name fonts render smoothly */
+.display-name-text {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}

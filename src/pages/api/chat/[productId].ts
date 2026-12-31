@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { emitChatMessage } from '@/utils/socketEmitter';
 import { db } from "@/lib/db";
+import { getSessionFromRequest } from '@/lib/session';
 
 async function getProfanityList() {
   try {
@@ -19,7 +20,8 @@ async function getProfanityList() {
 function filterProfanity(text: string, list: string[]) {
   let filtered = text;
   list.forEach(word => {
-    const regex = new RegExp(`\\b${word}\\b`, "gi");
+    const escapedWord = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`\\b${escapedWord}\\b`, "gi");
     filtered = filtered.replace(regex, "*".repeat(word.length));
   });
   return filtered;
@@ -44,13 +46,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
   } else if (req.method === "POST") {
     try {
-      const message = req.body;
+      const session = await getSessionFromRequest(req);
+      if (!session) {
+        return res.status(401).json({ error: 'Unauthorized' });
+      }
+
+      const body = req.body;
+      const messageText = typeof body === 'string'
+        ? body
+        : body?.message || body?.content || '';
       
       // Profanity filter on backend
-      let filteredMessage = message.message;
+      let filteredMessage = messageText;
       let filtered = false;
       profanityList.forEach((word: string) => {
-        const regex = new RegExp(`\\b${word}\\b`, "i");
+        const escapedWord = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regex = new RegExp(`\\b${escapedWord}\\b`, "i");
         if (regex.test(filteredMessage)) filtered = true;
       });
       if (filtered) {
@@ -59,8 +70,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       
       const newMessage = await db.createChatMessage({
         productId: productIdNum,
-        senderId: message.senderId || 0,
-        senderName: message.senderName || 'Anonymous',
+        senderId: session.userId,
+        senderName: session.username || 'Anonymous',
         message: filteredMessage,
         filtered
       });

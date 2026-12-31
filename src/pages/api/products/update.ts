@@ -1,5 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { productStorage } from '@/utils/productStorageV2';
+import { requireAdmin } from '@/lib/session';
+import { sanitizeRichText } from '@/lib/htmlSanitizer';
 
 interface Product {
   id: string;
@@ -27,6 +29,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
+    const session = await requireAdmin(req, res);
+    if (!session) return;
+
     const {
       id,
       name,
@@ -40,7 +45,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       targetAmount,
       endDate,
       features,
-      specifications
+      specifications,
+      fullDescription
     } = req.body;
 
     // Validation
@@ -48,10 +54,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(400).json({ error: 'Missing required fields: id, name, description' });
     }
 
+    const safeDescription = sanitizeRichText(description);
+    const safeFullDescription = fullDescription !== undefined
+      ? sanitizeRichText(fullDescription)
+      : undefined;
+
     // Update the product
     const updatedProduct = await productStorage.updateProduct(id, {
       name,
-      description,
+      description: safeDescription,
       category,
       price: Number(price),
       originalPrice: originalPrice ? Number(originalPrice) : undefined,
@@ -62,6 +73,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       endDate: endDate || undefined,
       features: features || [],
       specifications: specifications || {},
+      ...(safeFullDescription !== undefined && { fullDescription: safeFullDescription }),
       updatedAt: new Date().toISOString()
     });
 

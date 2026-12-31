@@ -1,11 +1,15 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
+import { requireAdmin } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', ['POST']);
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
+
+  const session = await requireAdmin(req, res);
+  if (!session) return;
 
   try {
     const { productId, action } = req.body;
@@ -15,6 +19,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     const numProductId = Number(productId);
+    if (!Number.isInteger(numProductId) || numProductId <= 0) {
+      return res.status(400).json({ error: 'Invalid productId' });
+    }
     
     if (action === 'add') {
       // Check if already exists

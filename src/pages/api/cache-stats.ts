@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { appCache as cache } from '@/lib/cache';
+import { requireAdmin } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === 'GET') {
@@ -11,6 +12,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   if (req.method === 'DELETE') {
+    const session = await requireAdmin(req, res);
+    if (!session) return;
+
     // Clear all cache
     cache.clear();
     return res.status(200).json({

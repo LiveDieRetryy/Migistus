@@ -11,11 +11,28 @@ export default function BetaAccess() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    // Check if already authenticated
-    const betaAuth = localStorage.getItem('betaAuthenticated');
-    if (betaAuth === 'true') {
+    // Skip beta access in development environment
+    if (process.env.NODE_ENV === 'development') {
       router.push('/');
+      return;
     }
+
+    const checkBetaMode = async () => {
+      try {
+        const response = await fetch('/api/admin/beta-settings');
+        if (response.ok) {
+          const data = await response.json();
+          if (!data.betaModeEnabled) {
+            // Beta mode is disabled - allow full access
+            router.push('/');
+          }
+        }
+      } catch (err) {
+        // If endpoint fails, assume beta mode is enabled
+        console.log('Beta mode check unavailable');
+      }
+    };
+    checkBetaMode();
   }, [router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -23,14 +40,24 @@ export default function BetaAccess() {
     setLoading(true);
     setError('');
 
-    // Beta access password - you can change this
-    const BETA_PASSWORD = 'migistus2026';
+    try {
+      const response = await fetch('/api/auth/beta-access', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ password }),
+      });
 
-    if (password === BETA_PASSWORD) {
-      localStorage.setItem('betaAuthenticated', 'true');
-      router.push('/');
-    } else {
-      setError('Invalid access code. Please try again.');
+      if (response.ok) {
+        router.push('/');
+      } else {
+        const data = await response.json();
+        setError(data.error || 'Invalid access code. Please try again.');
+        setLoading(false);
+      }
+    } catch (err) {
+      setError('An error occurred. Please try again.');
       setLoading(false);
     }
   };

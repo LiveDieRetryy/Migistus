@@ -44,15 +44,8 @@ export default function KingdomSuppliers() {
   const [activeTab, setActiveTab] = useState<'applications' | 'suppliers'>('applications');
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isAdmin = localStorage.getItem("isAdmin") === "true";
-      if (!isAdmin) {
-        router.replace("/admin-login");
-      } else {
-        setLoading(false);
-        loadSupplierData();
-      }
-    }
+    setLoading(false);
+    loadSupplierData();
   }, [router]);
   const loadSupplierData = async () => {
     try {
@@ -90,7 +83,7 @@ export default function KingdomSuppliers() {
             ? { ...app, status: action === 'approve' ? 'approved' : 'rejected' }
             : app
         ));        if (action === 'approve') {
-          alert(`Application approved! Supplier credentials have been sent to the applicant's email. Supplier Code: ${data.supplier?.supplierCode}`);
+          alert('Application approved! Supplier login credentials have been sent to the applicant.');
           // Reload supplier data to show the new supplier
           await loadSupplierData();
           // Switch to suppliers tab to show the new active supplier
@@ -268,9 +261,6 @@ export default function KingdomSuppliers() {
                           <h3 className="text-lg font-medium text-white mb-1">{supplier.companyName}</h3>
                           <p className="text-gray-400 mb-2">{supplier.email}</p>
                           <div className="flex items-center space-x-4">
-                            <span className="bg-yellow-500/20 text-yellow-300 px-3 py-1 rounded-full text-sm font-mono border border-yellow-500/30">
-                              {supplier.supplierCode}
-                            </span>
                             <span className="text-gray-400 text-sm">Contact: {supplier.contactPerson}</span>
                           </div>
                         </div>

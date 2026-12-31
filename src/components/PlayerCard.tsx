@@ -6,6 +6,8 @@ import FollowButton from './FollowButton';
 import OnlineStatus from './OnlineStatus';
 import AvatarEffects, { AvatarEffectType } from './effects/AvatarEffects';
 import ProfileEffects, { ProfileEffectType } from './effects/ProfileEffects';
+import TextEffects, { TextEffectType } from './effects/TextEffects';
+import { DisplayNameFont, DisplayNameEffect, getDisplayNameClasses, getDisplayNameStyle } from '@/lib/displayNameStyles';
 
 interface PlayerCardProps {
   userId: number;
@@ -26,6 +28,11 @@ interface UserProfile {
   country?: string;
   avatarEffect?: AvatarEffectType;
   profileEffect?: ProfileEffectType;
+  displayNameFont?: DisplayNameFont;
+  displayNameEffect?: DisplayNameEffect;
+  displayNameTextEffect?: TextEffectType;
+  displayNameColor?: string;
+  displayNameColorSecondary?: string;
   location?: {
     country?: string;
     city?: string;
@@ -236,13 +243,6 @@ export default function PlayerCard({ userId, username, onClose, position }: Play
                     target.src = "/Icons/New Member.png";
                   }}
                   />
-                  {/* Tier Badge */}
-                  <div className={`absolute -bottom-1 -right-1 w-6 h-6 rounded-full border-2 border-zinc-900 flex items-center justify-center ${
-                    profile.tier === 'MIGISTUS' ? 'bg-yellow-500' :
-                    profile.tier === 'Guild' ? 'bg-purple-500' : 'bg-blue-500'
-                  }`}>
-                    <Award className="w-3 h-3 text-white" />
-                  </div>
                 </div>
               </AvatarEffects>
             </div>
@@ -253,9 +253,21 @@ export default function PlayerCard({ userId, username, onClose, position }: Play
 
           {/* Username and Tier */}
           <div className="mb-3">
-            <h3 className="text-xl font-bold text-white flex items-center gap-2">
-              {profile.username}
-            </h3>
+            {profile.displayNameTextEffect && profile.displayNameTextEffect !== 'none' ? (
+              <TextEffects
+                text={profile.username}
+                effect={profile.displayNameTextEffect}
+                className={`text-xl font-bold ${getDisplayNameClasses(profile.displayNameFont || 'gg-sans', profile.displayNameEffect || 'solid', profile.displayNameColor || '#ffffff')}`}
+                as="h3"
+              />
+            ) : (
+              <h3 
+                className={`text-xl font-bold flex items-center gap-2 ${getDisplayNameClasses(profile.displayNameFont || 'gg-sans', profile.displayNameEffect || 'solid', profile.displayNameColor || '#ffffff')}`}
+                style={getDisplayNameStyle(profile.displayNameColor || '#ffffff', profile.displayNameEffect || 'solid', profile.displayNameColorSecondary || '#000000')}
+              >
+                {profile.username}
+              </h3>
+            )}
             <p className={`text-sm font-medium ${getTierColor(profile.tier)}`}>
               {getTierEmoji(profile.tier)} {profile.tier || 'Member'}
             </p>

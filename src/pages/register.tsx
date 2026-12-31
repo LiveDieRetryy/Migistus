@@ -246,29 +246,12 @@ export default function RegisterPage() {  const [form, setForm] = useState({
 
       setSuccess(true);
 
-      // Store session data
-      if (typeof window !== 'undefined') {
-        localStorage.setItem("isSignedIn", "true");
-        localStorage.setItem("userId", String(response.user.id));
-        localStorage.removeItem("isAdmin");
-        localStorage.setItem("userSession", JSON.stringify({
-          user: {
-            id: response.user.id,
-            username: response.user.username,
-            email: response.user.email,
-            sessionId: response.session?.sessionId || '',
-            tier: response.user.tier
-          },
-          sessionId: response.session?.sessionId || '',
-        }));
-      }
-
       // Update auth context
       setUser({
         id: response.user.id,
         username: response.user.username,
         email: response.user.email,
-        sessionId: response.session?.sessionId || '',
+        sessionId: `client-${response.user.id}`,
         tier: response.user.tier
       });
       setIsAuthenticated(true);

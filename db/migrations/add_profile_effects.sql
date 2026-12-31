@@ -9,5 +9,5 @@ SET avatar_effect = 'none', profile_effect = 'none'
 WHERE avatar_effect IS NULL OR profile_effect IS NULL;
 
 -- Add comment explaining the columns
-COMMENT ON COLUMN user_profiles.avatar_effect IS 'Avatar decoration effect: none, sparkle, glow, pulse, rainbow, fire, ice, electric, golden, mystic';
-COMMENT ON COLUMN user_profiles.profile_effect IS 'Profile background effect: none, particles, snow, matrix, nebula, waves, fireflies, stars, aurora';
+COMMENT ON COLUMN user_profiles.avatar_effect IS 'Avatar decoration effect: none, glow, pulse, fire, ice, rainbow, sparkle, electric, aurora, cosmic, neon, energy, prismatic, starfield, rings, aura';
+COMMENT ON COLUMN user_profiles.profile_effect IS 'Profile background effect: none, particles, matrix, neuralnet, quantumfield, cybercity, dnahelix, accelerator, wormhole, fractal, plasmastorm, voidrift';

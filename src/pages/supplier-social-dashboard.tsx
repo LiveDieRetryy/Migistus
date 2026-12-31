@@ -78,19 +78,27 @@ export default function SupplierSocialDashboard() {
   const [supplierId, setSupplierId] = useState('');
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isSupplier = localStorage.getItem("isSupplier") === "true";
+    const validateSupplier = async () => {
+      const response = await fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' });
+      if (!response.ok) {
+        router.replace("/supplier-login");
+        return;
+      }
+
+      const session = await response.json();
+      if (session.user?.tier !== 'Supplier') {
+        router.replace("/supplier-login");
+        return;
+      }
+
       const storedSupplierName = localStorage.getItem("supplierName") || "";
       const storedSupplierId = localStorage.getItem("supplierId") || "";
-      
-      if (!isSupplier) {
-        router.replace("/supplier-login");
-      } else {
-        setSupplierName(storedSupplierName);
-        setSupplierId(storedSupplierId);
-        loadDashboardData(storedSupplierId, storedSupplierName);
-      }
-    }
+      setSupplierName(storedSupplierName || session.user.username);
+      setSupplierId(storedSupplierId || String(session.user.id));
+      loadDashboardData(storedSupplierId || String(session.user.id), storedSupplierName || session.user.username);
+    };
+
+    validateSupplier();
   }, [router]);
 
   const loadDashboardData = async (supplierId: string, supplierName: string) => {

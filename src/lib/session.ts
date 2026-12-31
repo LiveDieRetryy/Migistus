@@ -3,6 +3,7 @@ import { serialize, parse } from 'cookie';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import type { IncomingMessage } from 'http';
 
 export interface Session {
   userId: number;
@@ -212,7 +213,7 @@ export async function deleteSession(token: string): Promise<void> {
 /**
  * Get session token from request cookies
  */
-export function getSessionToken(req: NextApiRequest): string | null {
+export function getSessionToken(req: Pick<IncomingMessage, 'headers'>): string | null {
   const cookies = parse(req.headers.cookie || '');
   return cookies[SESSION_COOKIE_NAME] || null;
 }
@@ -220,7 +221,7 @@ export function getSessionToken(req: NextApiRequest): string | null {
 /**
  * Get session from request
  */
-export async function getSessionFromRequest(req: NextApiRequest): Promise<Session | null> {
+export async function getSessionFromRequest(req: Pick<IncomingMessage, 'headers'>): Promise<Session | null> {
   const token = getSessionToken(req);
   if (!token) {
     return null;
@@ -312,7 +313,7 @@ export async function extendSession(token: string): Promise<void> {
     // Production: Update in database
     try {
       const db = await getDb();
-      await db.createSession(session.userId, token, new Date(newExpiresAt));
+      await db.extendSession(token, new Date(newExpiresAt));
     } catch (error) {
       console.error('Error extending session:', error);
     }

@@ -1,11 +1,15 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
+import { requireAdmin } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', ['POST']);
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
+
+  const session = await requireAdmin(req, res);
+  if (!session) return;
 
   try {
     const pollData = req.body;
@@ -19,7 +23,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       title: pollData.title,
       description: pollData.description,
       category: pollData.category || 'general',
-      createdBy: pollData.createdBy
+      createdBy: session.userId
     });
     
     res.status(201).json({ success: true, poll: newPoll });

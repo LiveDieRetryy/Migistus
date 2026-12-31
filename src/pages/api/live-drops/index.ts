@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
+import { requireAdmin } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -14,18 +15,37 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (req.method === 'POST') {
-      const { productId, productName, pledgeGoal, startTime, duration } = req.body;
+      const session = await requireAdmin(req, res);
+      if (!session) return;
+
+      const { productId, pledgeGoal, startTime, duration } = req.body;
+      const parsedProductId = Number(productId);
+      const parsedPledgeGoal = Number(pledgeGoal || 0);
+      const durationHours = Number(duration || 24);
+      const startDate = new Date(startTime);
       
-      if (!productId || !productName || !startTime) {
-        return res.status(400).json({ error: 'Missing required fields' });
+      if (
+        !Number.isInteger(parsedProductId) ||
+        !startTime ||
+        Number.isNaN(startDate.getTime()) ||
+        !Number.isFinite(parsedPledgeGoal) ||
+        parsedPledgeGoal < 0 ||
+        !Number.isInteger(durationHours) ||
+        durationHours <= 0 ||
+        durationHours > 720
+      ) {
+        return res.status(400).json({ error: 'Invalid live drop fields' });
       }
 
+      const product = await db.getProduct(parsedProductId);
+      if (!product) return res.status(404).json({ error: 'Product not found' });
+
       const newLiveDrop = await db.createLiveDrop({
-        productId: parseInt(productId),
-        productName,
-        pledgeGoal: parseFloat(pledgeGoal || 0),
-        startTime,
-        durationHours: parseInt(duration || 24)
+        productId: parsedProductId,
+        productName: String(product.name),
+        pledgeGoal: parsedPledgeGoal,
+        startTime: startDate.toISOString(),
+        durationHours
       });
       
       return res.status(201).json(newLiveDrop);

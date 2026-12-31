@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { sql } from '@vercel/postgres';
 import { getSessionFromRequest } from '@/lib/session';
+import { canActOnMessageRequest } from '@/lib/authorization';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -25,15 +26,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(400).json({ error: 'Action must be "accept" or "ignore"' });
     }
 
-    // Verify user is part of this conversation
     const conversation = await sql`
-      SELECT * FROM conversations 
+      SELECT user1_id, user2_id, initiated_by, status FROM conversations
       WHERE id = ${conversationId} 
-      AND (user1_id = ${userId} OR user2_id = ${userId})
-      AND status = 'pending'
     `;
 
-    if (conversation.rows.length === 0) {
+    const current = conversation.rows[0];
+    if (
+      !current ||
+      !canActOnMessageRequest(
+        userId,
+        [Number(current.user1_id), Number(current.user2_id)],
+        current.initiated_by === null ? null : Number(current.initiated_by),
+        String(current.status)
+      )
+    ) {
       return res.status(404).json({ error: 'Pending conversation not found' });
     }
 
@@ -43,6 +50,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       UPDATE conversations 
       SET status = ${newStatus}
       WHERE id = ${conversationId}
+        AND initiated_by != ${userId}
+        AND status = 'pending'
+      RETURNING id
     `;
 
     console.log(`[message-request] User ${userId} ${action}ed conversation ${conversationId}`);

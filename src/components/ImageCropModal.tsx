@@ -17,7 +17,7 @@ interface Area {
   height: number;
 }
 
-interface CroppedAreaPixels extends Area {}
+type CroppedAreaPixels = Area;
 
 export default function ImageCropModal({ 
   image, 

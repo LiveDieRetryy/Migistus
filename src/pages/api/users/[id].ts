@@ -1,5 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from '@/lib/db';
+import { getSessionFromRequest, requireAdmin, requireAuth } from '@/lib/session';
+import { sanitizeAdminUser, sanitizePublicUser } from '@/lib/userSanitizer';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const { id } = req.query;
@@ -17,8 +19,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // Also fetch user profile to get effects and other profile data
       const profile = await db.getUserProfile(userId);
       
-      // Merge user and profile data
-      const userData = {
+      // Fetch live stats from database
+      const [followers, following, pledges, votes] = await Promise.all([
+        db.getFollowers(userId).then(f => f.length).catch(() => 0),
+        db.getFollowing(userId).then(f => f.length).catch(() => 0),
+        db.getUserPledges(userId).then(p => p.length).catch(() => 0),
+        db.getUserVotes(userId).then(v => v.length).catch(() => 0)
+      ]);
+      
+      // Merge user and profile data with live stats
+      const userData = sanitizePublicUser({
         ...user,
         bio: profile?.bio,
         avatar: profile?.avatar || user.avatar,
@@ -28,9 +38,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         links: profile?.links,
         avatarEffect: profile?.avatar_effect || 'none',
         profileEffect: profile?.profile_effect || 'none',
+        displayNameFont: profile?.display_name_font || 'gg-sans',
+        displayNameEffect: profile?.display_name_effect || 'solid',
+        displayNameColor: profile?.display_name_color || '#ffffff',
+        displayNameColorSecondary: profile?.display_name_color_secondary || '#000000',
         location: profile?.location,
         isInvisible: profile?.is_invisible,
-      };
+        stats: {
+          followers,
+          following,
+          totalVotes: votes,
+          totalPledges: pledges,
+          dropsJoined: 0 // TODO: Implement drops tracking
+        }
+      });
       
       return res.status(200).json(userData);
     } catch (error) {
@@ -48,25 +69,28 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       
       // Handle enforcement actions
       if (action) {
+        const adminSession = await requireAdmin(req, res);
+        if (!adminSession) return;
+
         console.log(`⚖️ Enforcement action: ${action} for user ${userId}`);
         
         let result;
         try {
           switch (action) {
             case 'ban':
-              result = await db.banUser(userId, updateData.adminId || 1, reason);
+              result = await db.banUser(userId, adminSession.userId, reason);
               break;
             case 'unban':
-              result = await db.unbanUser(userId, updateData.adminId || 1);
+              result = await db.unbanUser(userId, adminSession.userId);
               break;
             case 'mute':
               if (!durationMinutes) {
                 return res.status(400).json({ error: 'Duration required for mute action' });
               }
-              result = await db.muteUser(userId, updateData.adminId || 1, durationMinutes, reason);
+              result = await db.muteUser(userId, adminSession.userId, durationMinutes, reason);
               break;
             case 'unmute':
-              result = await db.unmuteUser(userId, updateData.adminId || 1);
+              result = await db.unmuteUser(userId, adminSession.userId);
               break;
             default:
               return res.status(400).json({ error: 'Invalid action' });
@@ -77,11 +101,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           }
 
           console.log(`✅ User ${action}ned successfully`);
-          const { password_hash, ...safeUser } = result;
           return res.status(200).json({ 
             success: true, 
             message: `User ${action}ned successfully`,
-            user: safeUser 
+            user: sanitizeAdminUser(result)
           });
         } catch (enforcementError) {
           console.error('❌ Enforcement error:', enforcementError);
@@ -92,18 +115,51 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
       }
       
-      // Regular user update
-      console.log("🔐 Updating user in database");
-      const updatedUser = await db.updateUser(userId, updateData);
-      
-      if (!updatedUser) {
-        console.error(`❌ User ${userId} not found in database`);
-        return res.status(404).json({ error: "User not found" });
+      const session = await requireAuth(req, res);
+      if (!session) return;
+
+      if (session.userId !== userId) {
+        const adminSession = await requireAdmin(req, res);
+        if (!adminSession) return;
+
+        const allowedAdminUpdates: Record<string, unknown> = {};
+        const adminFields = ['banned', 'tier', 'guildCoins', 'wallet', 'isActive', 'emailVerified'];
+        for (const field of adminFields) {
+          if (updateData[field] !== undefined) allowedAdminUpdates[field] = updateData[field];
+        }
+
+        if (Object.keys(allowedAdminUpdates).length === 0) {
+          return res.status(400).json({ error: 'No permitted fields to update' });
+        }
+
+        const updatedUser = await db.updateUser(userId, allowedAdminUpdates);
+        if (!updatedUser) {
+          return res.status(404).json({ error: 'User not found' });
+        }
+        return res.status(200).json({
+          success: true,
+          user: sanitizeAdminUser(updatedUser)
+        });
       }
-      
-      console.log(`✅ User ${updatedUser.username} updated successfully`);
-      
-      return res.status(200).json({ success: true, user: updatedUser });
+
+      const allowedSelfUpdates: Record<string, unknown> = {};
+      const selfFields = ['firstName', 'lastName', 'country', 'state', 'city', 'phoneNumber'];
+      for (const field of selfFields) {
+        if (updateData[field] !== undefined) allowedSelfUpdates[field] = updateData[field];
+      }
+
+      if (Object.keys(allowedSelfUpdates).length === 0) {
+        return res.status(400).json({ error: 'No permitted fields to update' });
+      }
+
+      const updatedUser = await db.updateUser(userId, allowedSelfUpdates);
+      if (!updatedUser) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+      return res.status(200).json({
+        success: true,
+        user: sanitizePublicUser(updatedUser)
+      });
     } catch (error) {
       console.error('❌ Error in user PUT:', error);
       return res.status(500).json({ 
@@ -115,6 +171,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (req.method === "DELETE") {
     try {
+      const adminSession = await requireAdmin(req, res);
+      if (!adminSession) return;
+
       console.log(`🗑️ DELETE request for user ID: ${userId}`);
       console.log("🔐 Deleting user from database");
       
@@ -131,7 +190,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json({
         success: true,
         message: `User ${deletedUser.username} and all associated data has been permanently deleted`,
-        deletedUser: deletedUser,
+        deletedUser: sanitizeAdminUser(deletedUser),
         cleanupPerformed: true
       });
     } catch (error) {

@@ -2,6 +2,8 @@ import { NextApiRequest, NextApiResponse } from 'next';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { requireAuth } from '@/lib/session';
+import { isAllowedImageMime, normalizeImageFile } from '@/lib/fileValidation';
 
 // Configure multer for file uploads
 const storage = multer.diskStorage({
@@ -29,7 +31,7 @@ const upload = multer({
     fileSize: 5 * 1024 * 1024, // 5MB limit
   },  fileFilter: (req, file, cb) => {
     // Check if file is an image
-    if (file.mimetype.startsWith('image/')) {
+    if (isAllowedImageMime(file.mimetype)) {
       cb(null, true);
     } else {
       const error = new Error('Only image files are allowed!') as any;
@@ -53,6 +55,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
+    const session = await requireAuth(req, res);
+    if (!session) return;
+
     await new Promise<void>((resolve, reject) => {
       uploadMiddleware(req as any, res as any, (error) => {
         if (error) {
@@ -69,6 +74,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
+    const normalized = await normalizeImageFile(file.path, file.mimetype);
+    file.filename = `${path.parse(file.filename).name}.${normalized.extension}`;
+    file.path = path.join(path.dirname(file.path), file.filename);
+
     // Return the URL path to the uploaded file
     const imageUrl = `/images/uploads/${file.filename}`;
     
@@ -81,13 +90,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
 
   } catch (error) {
+    const uploadedFile = (req as any).file;
+    if (uploadedFile?.path && fs.existsSync(uploadedFile.path)) {
+      fs.unlinkSync(uploadedFile.path);
+    }
+
     console.error('Upload error:', error);
     
     if (error instanceof Error) {
       if (error.message.includes('File too large')) {
         return res.status(400).json({ error: 'File size too large. Maximum size is 5MB.' });
       }
-      if (error.message.includes('Only image files')) {
+      if (error.message.includes('Only image files')
+        || error.message.includes('Unsupported image type')
+        || error.message.includes('File contents do not match')) {
         return res.status(400).json({ error: 'Only image files are allowed.' });
       }
     }

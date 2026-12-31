@@ -6,6 +6,8 @@ import MainNavbar from "@/components/nav/MainNavbar";
 import { UserStorage3 as UserStorage } from "@/utils/userStorage";
 import FollowButton from '@/components/FollowButton';
 import FollowersModal from '@/components/FollowersModal';
+import AvatarEffects, { AvatarEffectType } from '@/components/effects/AvatarEffects';
+import { DisplayNameFont, DisplayNameEffect, getDisplayNameClasses, getDisplayNameStyle } from '@/lib/displayNameStyles';
 
 type User = {
   id: number;
@@ -39,6 +41,11 @@ type UserProfile = {
   tier?: string;
   guildTokens?: number;
   joinedDate?: string;
+  avatarEffect?: AvatarEffectType;
+  displayNameFont?: DisplayNameFont;
+  displayNameEffect?: DisplayNameEffect;
+  displayNameColor?: string;
+  displayNameColorSecondary?: string;
   stats?: {
     totalPledges: number;
     totalVotes: number;
@@ -97,266 +104,47 @@ export default function CommunityMembersListPage() {
     setMounted(true);
   }, []);
 
-  // Use the SAME comprehensive user retrieval method as admin page
-  const getAllUsers = (): User[] => {
-    const allUsers: User[] = [];
-    const userIds = new Set<number>();
-
-    if (typeof window === 'undefined') return allUsers;
-
-    // Helper function to identify bot/test accounts
-    const isTestAccount = (profile: any): boolean => {
-      if (!profile) return true;
-      
-      const username = (profile.username || '').toLowerCase();
-      const email = (profile.email || '').toLowerCase();
-      
-      // IMPORTANT: Never filter out the main admin account (user ID 1)
-      if (profile.id === 1) {
-        return false;
-      }
-      
-      // Filter out accounts with test-related names
-      const testPatterns = [
-        'test', 'bot', 'demo', 'sample', 'mock', 'fake',
-        'placeholder', 'example', 'dummy', 'temp'
-      ];
-      
-      // Check username patterns
-      if (testPatterns.some(pattern => username.includes(pattern))) {
-        return true;
-      }
-      
-      // Check for generic usernames like "user_123"
-      if (/^user_\d+$/.test(username)) {
-        return true;
-      }
-      
-      // Check email patterns (but exclude legitimate test accounts from filtering)
-      // Don't filter by email domain anymore - users can use any email
-      
-      // Filter out specific test user IDs (if any known test IDs exist)
-      const testUserIds = [1001, 1002, 1003, 1004, 101, 102, 103, 999];
-      if (testUserIds.includes(profile.id)) {
-        return true;
-      }
-      
-      return false;
-    };
-
-    console.log('🔍 Community: Scanning for all users...');
-
-    try {
-      // 1. Get users from registry system (PRIMARY)
-      const userRegistry = JSON.parse(localStorage.getItem('migistus_user_registry') || '{}');
-      console.log('📋 Community: User registry entries:', Object.keys(userRegistry).length);
-      
-      Object.entries(userRegistry).forEach(([email, userData]: [string, any]) => {
-        if (userData.id && !userIds.has(userData.id)) {
-          let profile = getProfileForUser(userData.id);
-          
-          if (!profile) {
-            profile = {
-              id: userData.id,
-              username: userData.username || `user_${userData.id}`,
-              email: userData.email || email,
-              bio: '',
-              tier: 'New Member',
-              joinedDate: new Date().toISOString().split('T')[0],
-              stats: { totalPledges: 0, totalVotes: 0, dropsJoined: 0, followers: 0, following: 0 }
-            };
-          }
-            // Only add if not a test account and has valid username
-          if (profile.username && !isTestAccount(profile)) {
-            const user = createUserFromProfile(profile);
-            allUsers.push(user);
-            userIds.add(userData.id);
-            console.log(`✅ Community: Added registry user: ${profile.username} (ID: ${userData.id})`);
-          }
-        }
-      });
-
-      // 2. Get users from current session
-      const currentSession = localStorage.getItem('userSession');
-      if (currentSession) {
-        try {
-          const session = JSON.parse(currentSession);
-          if (session.user && session.user.id && !userIds.has(session.user.id)) {
-            let profile = getProfileForUser(session.user.id);
-            
-            if (!profile) {
-              profile = {
-                id: session.user.id,
-                username: session.user.username || `user_${session.user.id}`,
-                email: session.user.email,
-                bio: '',
-                tier: 'New Member',
-                joinedDate: new Date().toISOString().split('T')[0],
-                stats: { totalPledges: 0, totalVotes: 0, dropsJoined: 0, followers: 0, following: 0 }
-              };
-            }
-              // Only add if not a test account and has valid username
-            if (profile.username && !isTestAccount(profile)) {
-              const user = createUserFromProfile(profile);
-              allUsers.push(user);
-              userIds.add(session.user.id);
-              console.log(`✅ Community: Added session user: ${profile.username} (ID: ${session.user.id})`);
-            }
-          }
-        } catch (error) {
-          console.warn('Community: Error processing session user:', error);
-        }
-      }
-
-      // 3. Get users from new user_ storage system
-      const newProfileKeys = Object.keys(localStorage).filter(key => 
-        key.startsWith('user_') && key.endsWith('_profile')
-      );
-      console.log('🗂️ Community: Found', newProfileKeys.length, 'new-style profiles');
-      
-      newProfileKeys.forEach(key => {
-        try {
-          const profile = JSON.parse(localStorage.getItem(key) || '{}');
-            // Only add if not a test account and has valid username
-          if (profile.id && profile.username && !userIds.has(profile.id) && !isTestAccount(profile)) {
-            const user = createUserFromProfile(profile);
-            allUsers.push(user);
-            userIds.add(profile.id);
-            console.log(`✅ Community: Added new storage user: ${profile.username} (ID: ${profile.id})`);
-          }
-        } catch (error) {
-          console.error('Community: Error parsing new profile:', key, error);
-        }
-      });
-
-      // 4. Get users from old userProfile_ system
-      const oldProfileKeys = Object.keys(localStorage).filter(key => key.startsWith('userProfile_'));
-      console.log('📁 Community: Found', oldProfileKeys.length, 'old-style profiles');
-      
-      oldProfileKeys.forEach(key => {
-        try {
-          const profile = JSON.parse(localStorage.getItem(key) || '{}');
-            // Only add if not a test account and has valid username
-          if (profile.id && profile.username && !userIds.has(profile.id) && !isTestAccount(profile)) {
-            const user = createUserFromProfile(profile);
-            allUsers.push(user);
-            userIds.add(profile.id);
-            console.log(`✅ Community: Added old storage user: ${profile.username} (ID: ${profile.id})`);
-          }
-        } catch (error) {
-          console.error('Community: Error parsing old profile:', key, error);
-        }
-      });
-
-      // Filter out test accounts
-      const filteredUsers = allUsers.filter(user => !isTestAccount(user));
-      console.log(`📊 Community: Total unique users found: ${filteredUsers.length}`);
-
-    } catch (error) {
-      console.error('❌ Community: Error getting users:', error);
-    }
-
-    return allUsers;
-  };
-
-  // Helper function to get profile for a user ID
-  const getProfileForUser = (userId: number): any => {
-    // Try new storage first
-    try {
-      const manualKey = `user_${userId}_profile`;
-      const manualProfile = localStorage.getItem(manualKey);
-      if (manualProfile) {
-        return JSON.parse(manualProfile);
-      }
-    } catch (error) {
-      // Continue to old storage
-    }
-
-    // Try old storage
-    try {
-      const oldKey = `userProfile_${userId}`;
-      const oldProfile = localStorage.getItem(oldKey);
-      if (oldProfile) {
-        return JSON.parse(oldProfile);
-      }
-    } catch (error) {
-      // No profile found
-    }
-
-    return null;
-  };
-
-  // Helper function to create User object from profile
-  const createUserFromProfile = (profile: any): User => {
-    return {
-      id: profile.id,
-      username: profile.username,
-      email: profile.email || '',
-      tier: profile.tier || 'New Member',
-      joinedDate: profile.joinedDate || new Date().toISOString().split('T')[0],
-      stats: profile.stats || {
-        totalPledges: 0,
-        totalVotes: 0,
-        dropsJoined: 0,
-        followers: 0,
-        following: 0
-      },
-      avatar: profile.avatar || null,
-      bio: profile.bio || ''
-    };
-  };
   useEffect(() => {
     if (!mounted) return;
 
-    // Get current user from session
-    const session = localStorage.getItem('userSession');
-    if (session) {
-      try {
-        const userData = JSON.parse(session);
-        if (userData.user) {
-          setCurrentUser(userData.user);
-        }
-      } catch (error) {
-        console.error('Error loading current user:', error);
-      }
-    }
+    // Get current user from session cookie/API
+    // This will be handled by AuthContext
 
     const loadAllProfiles = async () => {
       try {
         const allProfiles: UserProfile[] = [];
         const userIds = new Set<number>();
         
-        // 1. FIRST: Fetch users from the API (server-side database)
+        // Fetch users from the API (server-side database)
         try {
           console.log('📡 Fetching users from API...');
-          const response = await fetch('/api/users');
+          const response = await fetch('/api/users', {
+            cache: 'no-store',
+            headers: { 'Cache-Control': 'no-cache' }
+          });
           if (response.ok) {
             const data = await response.json();
             console.log(`✅ API returned ${data.users?.length || 0} users`);
+            console.log('🔍 FIRST USER DATA:', data.users?.[0]);
             
             if (data.users && Array.isArray(data.users)) {
               data.users.forEach((user: any) => {
                 if (user.id && user.username && !user.banned && !userIds.has(user.id)) {
-                  // Check if profile exists in localStorage for additional data
-                  let localProfile = null;
-                  try {
-                    localProfile = UserStorage?.getUserProfile?.(user.id);
-                  } catch (error) {
-                    const manualKey = `user_${user.id}_profile`;
-                    const manualProfile = localStorage.getItem(manualKey);
-                    localProfile = manualProfile ? JSON.parse(manualProfile) : null;
-                  }
-                  
-                  // Merge API data with local profile data (prefer local customizations)
+                  // Use API data directly
                   const profile: UserProfile = {
                     id: user.id,
                     username: user.username,
                     email: user.email,
-                    bio: localProfile?.bio || user.bio || "",
-                    avatar: localProfile?.avatar || user.avatar || null,
+                    bio: user.bio || "",
+                    avatar: user.avatar || null,
                     tier: user.tier || "New Member",
                     guildTokens: user.guildCoins || user.guildTokens || 0,
                     joinedDate: user.joinDate || user.createdAt?.split('T')[0] || new Date().toISOString().split('T')[0],
+                    avatarEffect: user.avatarEffect,
+                    displayNameFont: user.displayNameFont,
+                    displayNameEffect: user.displayNameEffect,
+                    displayNameColor: user.displayNameColor,
+                    displayNameColorSecondary: user.displayNameColorSecondary,
                     stats: {
                       totalPledges: user.totalPledges || 0,
                       totalVotes: user.totalVotes || 0,
@@ -368,65 +156,21 @@ export default function CommunityMembersListPage() {
                   
                   allProfiles.push(profile);
                   userIds.add(user.id);
-                  console.log(`✅ Added API user: ${user.username} (ID: ${user.id})`);
+                  console.log(`✅ Added user: ${user.username} (ID: ${user.id})`, {
+                    avatarEffect: profile.avatarEffect,
+                    displayNameFont: profile.displayNameFont,
+                    displayNameEffect: profile.displayNameEffect,
+                    displayNameColor: profile.displayNameColor
+                  });
                 }
               });
             }
           } else {
-            console.warn('⚠️ API request failed, will use localStorage only');
+            console.warn('⚠️ API request failed');
           }
         } catch (apiError) {
           console.error('❌ Error fetching from API:', apiError);
         }
-        
-        // 2. FALLBACK: Get users from localStorage (for any users not in API)
-        try {
-          const userRegistry = JSON.parse(localStorage.getItem('migistus_user_registry') || '{}');
-          
-          Object.values(userRegistry).forEach((userData: any) => {
-            if (userData.id && !userIds.has(userData.id)) {
-              let profile;
-              try {
-                profile = UserStorage?.getUserProfile?.(userData.id);
-              } catch (error) {
-                const manualKey = `user_${userData.id}_profile`;
-                const manualProfile = localStorage.getItem(manualKey);
-                profile = manualProfile ? JSON.parse(manualProfile) : null;
-              }
-              
-              if (profile && profile.username) {
-                allProfiles.push({
-                  ...profile,
-                  stats: profile.stats || { totalPledges: 0, totalVotes: 0, dropsJoined: 0, followers: 0, following: 0 }
-                });
-                userIds.add(userData.id);
-                console.log(`✅ Added localStorage user: ${profile.username} (ID: ${userData.id})`);
-              }
-            }
-          });
-        } catch (error) {
-          console.error('Error reading user registry:', error);
-        }
-        
-        // 3. Check new user_ system for any remaining users
-        const allKeys = Object.keys(localStorage);
-        const newProfileKeys = allKeys.filter(key => key.startsWith('user_') && key.endsWith('_profile'));
-        newProfileKeys.forEach(key => {
-          try {
-            const profile = JSON.parse(localStorage.getItem(key) || '{}');
-            
-            if (profile.id && profile.username && !userIds.has(profile.id)) {
-              allProfiles.push({
-                ...profile,
-                stats: profile.stats || { totalPledges: 0, totalVotes: 0, dropsJoined: 0, followers: 0, following: 0 }
-              });
-              userIds.add(profile.id);
-              console.log(`✅ Added new storage user: ${profile.username} (ID: ${profile.id})`);
-            }
-          } catch (error) {
-            console.error('Error parsing new profile:', error);
-          }
-        });
         
         console.log(`📊 Total community members loaded: ${allProfiles.length}`);
         setProfiles(allProfiles);
@@ -587,22 +331,35 @@ export default function CommunityMembersListPage() {
                       <div className="p-6">
                         {/* Avatar and Tier */}
                         <div className="flex items-center gap-4 mb-4">
-                          <div className="w-16 h-16 rounded-full border-2 border-yellow-400/30 overflow-hidden bg-zinc-700">
-                          <Image
-                            src={profile.avatar || "/Icons/New Member.png"}
-                            alt={profile.username}
-                            width={64}
-                            height={64}
-                            className="w-full h-full object-cover"
-                            onError={(e) => {
-                              const target = e.target as HTMLImageElement;
-                              target.src = "/Icons/New Member.png";
-                            }}
-                            priority
-                          />
-                          </div>
+                          <AvatarEffects effect={profile.avatarEffect || 'none'} size="md">
+                            <div className="w-16 h-16 rounded-full border-2 border-yellow-400/30 overflow-hidden bg-zinc-700">
+                              <Image
+                                src={profile.avatar || "/Icons/New Member.png"}
+                                alt={profile.username}
+                                width={64}
+                                height={64}
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  const target = e.target as HTMLImageElement;
+                                  target.src = "/Icons/New Member.png";
+                                }}
+                                priority
+                              />
+                            </div>
+                          </AvatarEffects>
                           <div className="flex-1 min-w-0">
-                            <h3 className="font-semibold text-lg text-white group-hover:text-yellow-400 transition-colors truncate">
+                            <h3 
+                              className={`font-semibold text-lg group-hover:text-yellow-400 transition-colors truncate ${getDisplayNameClasses(
+                                profile.displayNameFont || 'gg-sans',
+                                profile.displayNameEffect || 'solid',
+                                profile.displayNameColor || '#ffffff'
+                              )}`}
+                              style={getDisplayNameStyle(
+                                profile.displayNameColor || '#ffffff',
+                                profile.displayNameEffect || 'solid',
+                                profile.displayNameColorSecondary || '#000000'
+                              )}
+                            >
                               {profile.username}
                             </h3>
                             <div className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold bg-gradient-to-r ${getTierColor(profile.tier || "New Member")} text-black`}>

@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
+import { requireAdmin } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === 'POST') {
@@ -63,6 +64,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
   } else if (req.method === 'GET') {
     // GET endpoint for admin to view applications
+    const session = await requireAdmin(req, res);
+    if (!session) return;
+
     try {
       const applications = await db.getSupplierApplications();
       return res.status(200).json({ applications });

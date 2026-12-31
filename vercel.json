@@ -6,5 +6,15 @@
   "regions": ["iad1"],
   "env": {
     "NEXT_PUBLIC_USE_SOCKETIO": "false"
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/lifecycle",
+      "schedule": "15 6 * * 5"
+    },
+    {
+      "path": "/api/cron/email-queue",
+      "schedule": "*/5 * * * *"
+    }
+  ]
 }

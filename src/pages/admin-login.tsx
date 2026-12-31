@@ -32,17 +32,13 @@ export default function AdminLoginPage() {
       body: JSON.stringify(form),
     });
     if (res.ok) {
-      if (typeof window !== "undefined") {
-        localStorage.setItem("isAdmin", "true");
-      }
-
       // Track successful admin login
       activityTracker.trackAdminAction("admin_login_success", {
         username: form.username,
         redirectTo: "/kingdom",
       });
 
-      router.push("/kingdom");
+      window.location.href = "/kingdom";
     } else {
       const data = await res.json();
       setError(data.error || "Login failed");

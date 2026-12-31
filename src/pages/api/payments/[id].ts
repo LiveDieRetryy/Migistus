@@ -77,24 +77,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         status: 'pending'
       });
 
-      // In production, this would integrate with Stripe/PayPal
-      // For now, simulate immediate success
-      await paymentStorage.updateRefundStatus(
-        refund.id,
-        'completed',
-        new Date().toISOString()
-      );
-
-      // Update transaction status if fully refunded
-      if (totalRefunded + refundAmount >= transaction.amount) {
-        await paymentStorage.updateTransactionStatus(transactionId, 'refunded');
-      }
-
       return res.status(200).json({ 
         success: true, 
+        message: 'Refund submitted for provider verification',
         refund: {
           ...refund,
-          status: 'completed'
+          status: 'pending'
         }
       });
 

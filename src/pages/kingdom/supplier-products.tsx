@@ -30,15 +30,8 @@ export default function KingdomSupplierProducts() {
   const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'voting' | 'rejected'>('pending');
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isAdmin = localStorage.getItem("isAdmin") === "true";
-      if (!isAdmin) {
-        router.replace("/admin-login");
-      } else {
-        setLoading(false);
-        loadSupplierProducts();
-      }
-    }
+    setLoading(false);
+    loadSupplierProducts();
   }, [router]);
 
   const loadSupplierProducts = async () => {

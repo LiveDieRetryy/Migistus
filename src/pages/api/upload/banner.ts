@@ -4,6 +4,7 @@ import formidable from 'formidable';
 import fs from 'fs';
 import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
+import { isOwnedProfileBlobUrl } from '@/lib/blob';
 
 export const config = {
   api: {
@@ -53,7 +54,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
 
     // Delete old banner from Vercel Blob if it exists and is a blob URL
-    if (oldBannerUrl && oldBannerUrl.includes('blob.vercel-storage.com')) {
+    if (isOwnedProfileBlobUrl(oldBannerUrl, session.userId, 'banners')) {
       try {
         await del(oldBannerUrl);
         console.log('✅ Deleted old banner:', oldBannerUrl);

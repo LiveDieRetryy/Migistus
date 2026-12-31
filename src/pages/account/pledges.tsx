@@ -97,9 +97,17 @@ export default function PledgesPage() {
 
   const cancelPledge = async (pledgeId: number) => {
     try {
-      await fetch(`/api/account/pledges?pledgeId=${pledgeId}`, {
+      const pledge = pledges.find(item => item.id === pledgeId);
+      if (!pledge?.productId) {
+        throw new Error('Pledge product ID is missing');
+      }
+
+      const response = await fetch(`/api/account/pledges?productId=${pledge.productId}`, {
         method: 'DELETE'
       });
+      if (!response.ok) {
+        throw new Error('Failed to cancel pledge');
+      }
       setPledges(pledges.filter(p => p.id !== pledgeId));
     } catch (error) {
       console.error('Failed to cancel pledge:', error);
@@ -236,7 +244,7 @@ export default function PledgesPage() {
               <h3 className="text-xl font-semibold text-gray-300 mb-2">No pledges yet</h3>
               <p className="text-gray-400 mb-6">Start pledging on drops to see them here</p>
               <Link
-                href="/drops"
+                href="/community-drops"
                 className="bg-yellow-400 hover:bg-yellow-300 text-black font-bold px-6 py-3 rounded-lg transition-colors"
               >
                 Browse Drops

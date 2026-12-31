@@ -108,17 +108,7 @@ export default function VerifyEmailReminder() {
     try {
       const response = await authAPI.login({ email: loginUsername, password: loginPassword });
       
-      if (typeof window !== "undefined") {
-        localStorage.setItem("isSignedIn", "true");
-        localStorage.removeItem("isAdmin");
-        localStorage.setItem("userId", String(response.user.id));
-        localStorage.setItem("userSession", JSON.stringify({
-          user: response.user,
-          sessionId: response.session?.sessionId || '',
-        }));
-      }
-
-      setUser({ ...response.user, sessionId: response.session?.sessionId || '' });
+      setUser({ ...response.user, sessionId: `client-${response.user.id}` });
       setIsAuthenticated(true);
       router.push('/');
     } catch (err: any) {

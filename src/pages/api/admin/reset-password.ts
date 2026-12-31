@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import bcrypt from 'bcryptjs';
-import { requireAuth } from '@/lib/session';
+import { requireAdmin } from '@/lib/session';
 import { db } from '@/lib/db';
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -9,16 +9,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   }
 
   // Require authentication
-  const session = await requireAuth(req, res);
+  const session = await requireAdmin(req, res);
   if (!session) {
     return; // requireAuth already sent the 401 response
   }
   
-  // Only allow admin (user ID 1) to reset passwords
-  if (session.userId !== 1) {
-    return res.status(403).json({ error: 'Unauthorized. Admin access required.' });
-  }
-
   const { userId, newPassword } = req.body;
 
   if (!userId || !newPassword) {
@@ -40,10 +35,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     const hashedPassword = await bcrypt.hash(newPassword, 10);
 
     // Update the user's password
-    await db.updateUser(userId, {
-      password: hashedPassword,
-      updatedAt: new Date().toISOString()
-    });
+    await db.updateUser(userId, { passwordHash: hashedPassword });
 
     console.log(`✅ Admin reset password for user ${userId} (${user.username})`);
 

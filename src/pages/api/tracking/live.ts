@@ -1,13 +1,19 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from '@/lib/db';
+import { getSessionFromRequest, requireAdmin } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "POST") {
     try {
-      const { userId, sessionId, type, action, details, page } = req.body;
+      const authSession = await getSessionFromRequest(req);
+      if (!authSession) {
+        return res.status(401).json({ error: 'Unauthorized' });
+      }
+
+      const { sessionId, type, action, details, page } = req.body;
       
-      if (!userId || !sessionId) {
-        return res.status(400).json({ error: "userId and sessionId are required" });
+      if (!sessionId) {
+        return res.status(400).json({ error: "sessionId is required" });
       }
 
       const userAgent = req.headers['user-agent'] || 'unknown';
@@ -16,7 +22,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // Create analytics event
       const event = await db.createAnalyticsEvent({
         eventType: type || 'navigation',
-        userId: parseInt(userId),
+        userId: authSession.userId,
         sessionId,
         pageUrl: page,
         metadata: {
@@ -30,8 +36,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       });
 
       // Update or create session
-      const session = await db.createUserSession({
-        userId: parseInt(userId),
+      const dbSession = await db.createUserSession({
+        userId: authSession.userId,
         sessionId,
         currentPage: page,
         userAgent,
@@ -41,7 +47,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json({ 
         success: true, 
         activity: event,
-        session 
+        session: dbSession
       });
       
     } catch (error) {
@@ -51,6 +57,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   
   if (req.method === "GET") {
+    const session = await requireAdmin(req, res);
+    if (!session) return;
+
     try {
       const { userId, sessionId, type, limit = 50 } = req.query;
 

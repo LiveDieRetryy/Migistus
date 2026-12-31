@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
+import { requireAdmin } from '@/lib/session';
 
 interface SupplierApplication {
   id: string;
@@ -19,6 +20,9 @@ interface SupplierApplication {
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const session = await requireAdmin(req, res);
+  if (!session) return;
+
   if (req.method === 'GET') {
     // Get all supplier applications
     try {
@@ -53,7 +57,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       // Update application
-      const updatedApplication = await db.updateSupplierApplication(applicationId, 1, {
+      const updatedApplication = await db.updateSupplierApplication(applicationId, session.userId, {
         status,
         reviewNotes: reviewNotes || ''
       });

@@ -190,7 +190,7 @@ export default function SuppliersLandingPage() {
               </div>
               <div className="flex items-center gap-4">
                 <Link 
-                  href="/suppliers-tracking" 
+                  href="/supplier-dashboard" 
                   className="text-zinc-400 hover:text-white transition-colors"
                 >
                   Supplier Analytics

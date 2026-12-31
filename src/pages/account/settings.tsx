@@ -26,6 +26,7 @@ type UserSettings = {
   
   // Privacy & Communication
   emailNotifications: boolean;
+  messageNotifications: boolean;
   smsNotifications: boolean;
   marketingEmails: boolean;
   productUpdates: boolean;
@@ -86,6 +87,7 @@ const defaultSettings: UserSettings = {
   confirmPassword: '',
   twoFactorEnabled: false,
   emailNotifications: true,
+  messageNotifications: true,
   smsNotifications: false,
   marketingEmails: true,
   productUpdates: true,
@@ -157,7 +159,8 @@ export default function AccountSettingsPage() {
       const response = await fetch(`/api/account/settings?userId=${user.id}`);
       if (response.ok) {
         const data = await response.json();
-        setSettings(prev => ({ ...prev, ...data }));
+        const loadedSettings = data.data || data;
+        setSettings(prev => ({ ...prev, ...loadedSettings }));
       }
 
       // Load additional data from UserStorage
@@ -224,7 +227,7 @@ export default function AccountSettingsPage() {
           // Call dedicated password change API
           try {
             const passwordResponse = await fetch('/api/account/change-password', {
-              method: 'PUT',
+              method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               credentials: 'include',
               body: JSON.stringify({
@@ -301,6 +304,7 @@ export default function AccountSettingsPage() {
           userId: user.id,
           agreeToMarketing: settings.marketingEmails,
           emailNotifications: settings.emailNotifications,
+          messageNotifications: settings.messageNotifications,
           marketingEmails: settings.marketingEmails,
           productUpdates: settings.productUpdates,
           orderUpdates: settings.orderUpdates
@@ -380,6 +384,7 @@ export default function AccountSettingsPage() {
       confirmPassword: 'security',
       twoFactorEnabled: 'security',
       emailNotifications: 'privacy',
+      messageNotifications: 'privacy',
       smsNotifications: 'privacy',
       marketingEmails: 'privacy',
       productUpdates: 'privacy',
@@ -478,7 +483,7 @@ export default function AccountSettingsPage() {
     URL.revokeObjectURL(url);
   };
 
-  const handlePlanUpgrade = async (planId: 'guild' | 'elite') => {
+  const handlePlanUpgrade = async (planId: 'guild') => {
     if (!user) return;
     
     setPlanLoading(true);
@@ -547,7 +552,9 @@ export default function AccountSettingsPage() {
 
     // If upgrading
     if (targetLevel > currentLevel) {
-      await handlePlanUpgrade(targetTier === 'Guild' ? 'guild' : 'elite');
+      if (targetTier === 'Guild') {
+        await handlePlanUpgrade('guild');
+      }
     } else {
       // If downgrading
       await handlePlanDowngrade(targetTier as 'Initiate' | 'Guild');
@@ -583,10 +590,10 @@ export default function AccountSettingsPage() {
       }
 
       if (!subscriptionId) {
-        const response = await fetch(`/api/users/${user.id}`, {
-          method: 'PUT',
+        const response = await fetch('/api/subscriptions/downgrade', {
+          method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tier: targetTier }),
+          body: JSON.stringify({ targetTier }),
         });
 
         if (!response.ok) {
@@ -1224,6 +1231,22 @@ export default function AccountSettingsPage() {
                             type="checkbox"
                             checked={settings.orderUpdates}
                             onChange={e => updateSetting('orderUpdates', e.target.checked)}
+                            className="sr-only peer"
+                          />
+                          <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-yellow-300 dark:peer-focus:ring-yellow-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-yellow-400"></div>
+                        </label>
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="text-white font-medium">Message Notifications</div>
+                          <div className="text-gray-400 text-sm">Email alerts when you receive messages (after 3 days inactive)</div>
+                        </div>
+                        <label className="relative inline-flex items-center cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={settings.messageNotifications}
+                            onChange={e => updateSetting('messageNotifications', e.target.checked)}
                             className="sr-only peer"
                           />
                           <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-yellow-300 dark:peer-focus:ring-yellow-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-yellow-400"></div>

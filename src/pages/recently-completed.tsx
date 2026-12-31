@@ -13,7 +13,6 @@ import Link from "next/link";
 import { 
   getStageInfo, 
   getDaysInStage, 
-  processLifecycleTransitions,
   getProductLifecycleStatus,
   DEFAULT_LIFECYCLE_CONFIG
 } from "@/utils/productLifecycle";
@@ -82,8 +81,7 @@ export default function RecentlyCompletedPage() {
       const pledgesData = await pledgesRes.json();
 
       // Process lifecycle transitions automatically
-      let allProducts = productsData.products || [];
-      allProducts = processLifecycleTransitions(allProducts, DEFAULT_LIFECYCLE_CONFIG);
+      const allProducts = productsData.products || [];
       
       // Filter only recently-completed stage products
       const completedProducts = allProducts.filter((p: Product) => 
@@ -91,8 +89,8 @@ export default function RecentlyCompletedPage() {
       );
 
       setProducts(completedProducts);
-      setVotes(votesData.votes || []);
-      setPledges(pledgesData.pledges || []);
+      setVotes(Array.isArray(votesData) ? votesData : (votesData.votes || []));
+      setPledges(Array.isArray(pledgesData) ? pledgesData : (pledgesData.pledges || []));
     } catch (err) {
       console.error("Error fetching data:", err);
       setError(err instanceof Error ? err.message : 'An error occurred');

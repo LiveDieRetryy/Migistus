@@ -26,9 +26,9 @@ class SSEClient implements RealtimeClient {
   private connected: boolean = false;
   private userId: number | null = null;
 
-  connect(userId: number) {
-    this.userId = userId;
-    this.eventSource = new EventSource(`/api/realtime/stream?userId=${userId}`);
+  connect(_userId: number) {
+    this.userId = _userId;
+    this.eventSource = new EventSource('/api/realtime/stream');
     
     this.eventSource.onopen = () => {
       console.log('[SSE] Connected');
@@ -104,7 +104,7 @@ class SocketIOClient implements RealtimeClient {
       this.socket = io(socketUrl, {
         path: '/socket.io/',
         transports: ['websocket', 'polling'],
-        auth: { userId, token: 'session-token' }
+        withCredentials: true
       });
 
       this.socket.on('connect', () => {

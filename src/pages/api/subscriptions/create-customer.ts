@@ -1,9 +1,10 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import Stripe from 'stripe';
 import { db } from '@/lib/db';
+import { getSessionFromRequest } from '@/lib/session';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || '', {
-  apiVersion: '2025-12-15.clover',
+  apiVersion: '2026-02-25.clover',
 });
 
 export default async function handler(
@@ -16,14 +17,12 @@ export default async function handler(
   }
 
   try {
-    const { userId, email, username } = req.body;
-
-    if (!userId || !email) {
-      return res.status(400).json({ 
-        error: 'Missing required fields',
-        required: ['userId', 'email']
-      });
+    const session = await getSessionFromRequest(req);
+    if (!session) {
+      return res.status(401).json({ error: 'Unauthorized' });
     }
+
+    const userId = session.userId;
 
     // Get user from database
     const user = await db.getUserById(userId);
@@ -55,11 +54,11 @@ export default async function handler(
 
     // Create new Stripe customer
     const customer = await stripe.customers.create({
-      email: email,
-      name: username || user.username,
+      email: user.email,
+      name: user.username,
       metadata: {
         userId: userId.toString(),
-        username: username || user.username
+        username: user.username
       }
     });
 

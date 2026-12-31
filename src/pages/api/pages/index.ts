@@ -1,10 +1,14 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { getSessionFromRequest } from '@/lib/session';
 import { cmsStorage } from '@/utils/cmsStorage';
+import { sanitizeRichText } from '@/lib/htmlSanitizer';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
     const session = await getSessionFromRequest(req);
+    const isAdmin = session?.tier === 'Admin'
+      || session?.tier === 'master'
+      || session?.tier === 'migistus';
     
     if (req.method === 'GET') {
       // Get pages with filtering
@@ -15,11 +19,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       const filters: any = { limit: limitNum, offset: offsetNum };
 
-      if (status && typeof status === 'string') filters.status = status;
+      if (status && typeof status === 'string') {
+        if (status !== 'published' && (!session || (!isAdmin && Number(authorId) !== session.userId))) {
+          return res.status(403).json({ error: 'Forbidden' });
+        }
+        filters.status = status;
+      } else if (!isAdmin) {
+        filters.status = 'published';
+      }
+
       if (categoryId) filters.categoryId = parseInt(categoryId as string);
       if (authorId) filters.authorId = parseInt(authorId as string);
 
-      const pages = await cmsStorage.getPages(filters);
+      const pages = (await cmsStorage.getPages(filters)).map((page: any) => ({
+        ...page,
+        content: sanitizeRichText(page.content),
+      }));
       return res.status(200).json({ pages });
 
     } else if (req.method === 'POST') {
@@ -56,7 +71,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const page = await cmsStorage.createPage({
         title,
         slug,
-        content,
+        content: sanitizeRichText(content),
         authorId: session.userId,
         status: status || 'draft',
         templateId: templateId ? parseInt(templateId) : undefined,

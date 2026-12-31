@@ -203,7 +203,7 @@ class DatabasePaymentStorage {
   }) {
     // Support legacy transactionId parameter
     const refundData = {
-      orderId: data.orderId || data.transactionId,
+      orderId: data.orderId || data.transactionId || 0,
       userId: data.userId,
       amount: data.amount,
       reason: data.reason,

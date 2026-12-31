@@ -1,6 +1,7 @@
 // API endpoint for recording live user interactions
 import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
+import { getSessionFromRequest } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -8,16 +9,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    const { type, userId, supplierId, productId, metadata } = req.body;
+    const authSession = await getSessionFromRequest(req);
+    const { type, productId, metadata } = req.body;
 
     if (!type) {
       return res.status(400).json({ message: 'Event type is required' });
     }
 
+    let supplierId: number | undefined;
+    if (productId) {
+      const product = await db.getProduct(parseInt(productId));
+      supplierId = product?.supplier_id ? Number(product.supplier_id) : undefined;
+    }
+
     const event = await db.createAnalyticsEvent({
       eventType: type,
-      userId: userId ? parseInt(userId) : undefined,
-      supplierId: supplierId ? parseInt(supplierId) : undefined,
+      userId: authSession?.userId,
+      supplierId,
       productId: productId ? parseInt(productId) : undefined,
       metadata,
       userAgent: req.headers['user-agent'] || undefined,

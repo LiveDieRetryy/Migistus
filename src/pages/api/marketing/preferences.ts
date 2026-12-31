@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from '@/lib/db';
+import { getSessionFromRequest, requireAdmin } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
 
@@ -8,6 +9,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const { userId } = req.query;
       
       if (userId) {
+        const session = await getSessionFromRequest(req);
+        if (!session || (session.userId !== parseInt(String(userId)) && session.tier !== 'Admin')) {
+          return res.status(403).json({ error: 'Forbidden' });
+        }
+
         // Get specific user's marketing preferences
         const user = await db.getUserById(parseInt(String(userId)));
         
@@ -21,11 +27,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           userId: user.id,
           agreeToMarketing: settings?.marketing_emails || false,
           emailNotifications: settings?.email_notifications ?? true,
+          messageNotifications: settings?.preferences?.messageNotifications ?? true,
           marketingEmails: settings?.marketing_emails || false,
           productUpdates: settings?.preferences?.productUpdates ?? true,
           orderUpdates: settings?.preferences?.orderUpdates ?? true
         });
       } else {
+        const session = await requireAdmin(req, res);
+        if (!session) return;
+
         // Get all users with marketing preferences enabled (for admin)
         const usersWithSettings = await db.getUsersWithMarketingOptIn();
         
@@ -54,11 +64,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   
   if (req.method === "PUT") {
     try {
-      const { userId, agreeToMarketing, emailNotifications, marketingEmails, productUpdates, orderUpdates } = req.body;
-      
-      if (!userId) {
-        return res.status(400).json({ error: "User ID is required" });
+      const session = await getSessionFromRequest(req);
+      if (!session) {
+        return res.status(401).json({ error: 'Unauthorized' });
       }
+
+      const { agreeToMarketing, emailNotifications, messageNotifications, marketingEmails, productUpdates, orderUpdates } = req.body;
+      const userId = session.userId;
 
       const user = await db.getUserById(parseInt(String(userId)));
       
@@ -78,6 +90,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const currentPreferences = settings.preferences || {};
       const newPreferences = {
         ...currentPreferences,
+        messageNotifications: messageNotifications !== undefined ? messageNotifications : currentPreferences.messageNotifications ?? true,
         productUpdates: productUpdates !== undefined ? productUpdates : currentPreferences.productUpdates ?? true,
         orderUpdates: orderUpdates !== undefined ? orderUpdates : currentPreferences.orderUpdates ?? true
       };
@@ -92,12 +105,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // Get updated settings
       const updatedSettings = await db.getUserSettings(user.id);
       
-      return res.status(200).json({ 
-        success: true, 
+      return res.status(200).json({
+        success: true,
         message: "Marketing preferences updated successfully",
         preferences: {
           agreeToMarketing: updatedSettings?.marketing_emails || false,
           emailNotifications: updatedSettings?.email_notifications ?? true,
+          messageNotifications: updatedSettings?.preferences?.messageNotifications ?? true,
           marketingEmails: updatedSettings?.marketing_emails || false,
           productUpdates: updatedSettings?.preferences?.productUpdates ?? true,
           orderUpdates: updatedSettings?.preferences?.orderUpdates ?? true

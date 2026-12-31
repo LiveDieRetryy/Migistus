@@ -1,6 +1,7 @@
 // pages/api/messages/unread-count.ts
 import { NextApiRequest, NextApiResponse } from 'next';
 import { sql } from '@vercel/postgres';
+import { getSessionFromRequest } from '@/lib/session';
 
 export default async function handler(
   req: NextApiRequest,
@@ -10,8 +11,8 @@ export default async function handler(
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const userId = req.cookies.userId;
-  if (!userId) {
+  const session = await getSessionFromRequest(req);
+  if (!session) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
@@ -21,8 +22,8 @@ export default async function handler(
       SELECT COUNT(*) as count
       FROM direct_messages dm
       JOIN conversations c ON dm.conversation_id = c.id
-      WHERE (c.user1_id = ${userId} OR c.user2_id = ${userId})
-      AND dm.sender_id != ${userId}
+      WHERE (c.user1_id = ${session.userId} OR c.user2_id = ${session.userId})
+      AND dm.sender_id != ${session.userId}
       AND dm.read = false
     `;
 

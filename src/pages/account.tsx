@@ -423,7 +423,7 @@ export default function AccountPage() {
               </h2>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <Link
-                  href="/drops"
+                  href="/community-drops"
                   className="flex flex-col items-center gap-2 p-4 bg-zinc-800/50 hover:bg-zinc-700/50 rounded-lg transition-colors text-center"
                 >
                   <span className="text-2xl">🎯</span>

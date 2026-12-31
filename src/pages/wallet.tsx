@@ -12,8 +12,6 @@ export default function WalletPage() {
   const router = useRouter();
   const [balance, setBalance] = useState<number>(0);
   const [guildCoins, setGuildCoins] = useState<number>(0);
-  const [amount, setAmount] = useState<number>(0);
-  const [coinAmount, setCoinAmount] = useState<number>(0);
   const [recipient, setRecipient] = useState<string>("");
   const [sendAmount, setSendAmount] = useState<number>(0);
   const [sendStatus, setSendStatus] = useState<string>("");
@@ -48,10 +46,8 @@ export default function WalletPage() {
 
   useEffect(() => {
     if (user && mounted) {
-      setBalance(UserStorage.getUserWalletBalance(user.id));
       setGuildCoins(UserStorage.getUserGuildCoins(user.id));
-      
-      // Fetch transaction history
+      fetchBalance();
       fetchTransactions();
     }
   }, [user, mounted]);
@@ -62,7 +58,7 @@ export default function WalletPage() {
       // Refresh balance and transactions after successful payment
       if (user) {
         setTimeout(() => {
-          setBalance(UserStorage.getUserWalletBalance(user.id));
+          fetchBalance();
           fetchTransactions();
         }, 1000);
       }
@@ -87,6 +83,17 @@ export default function WalletPage() {
     }
   };
 
+  const fetchBalance = async () => {
+    try {
+      const response = await fetch('/api/wallet/balance', { credentials: 'include' });
+      if (!response.ok) throw new Error('Failed to fetch wallet balance');
+      const data = await response.json();
+      setBalance(Number(data.balance || 0));
+    } catch (error) {
+      console.error('Failed to fetch wallet balance:', error);
+    }
+  };
+
   const handleDepositClick = () => {
     setShowDepositModal(true);
   };
@@ -97,7 +104,7 @@ export default function WalletPage() {
     // Refresh balance and transactions
     if (user) {
       setTimeout(() => {
-        setBalance(UserStorage.getUserWalletBalance(user.id));
+        fetchBalance();
         fetchTransactions();
       }, 1500);
     }
@@ -106,22 +113,6 @@ export default function WalletPage() {
   const handleDepositCancel = () => {
     setShowDepositModal(false);
     setDepositAmount(0);
-  };
-
-  const handleDeposit = () => {
-    if (user && amount > 0) {
-      UserStorage.incrementUserWallet(user.id, amount);
-      setBalance(UserStorage.getUserWalletBalance(user.id));
-      setAmount(0);
-    }
-  };
-
-  const handleWithdraw = () => {
-    if (user && amount > 0) {
-      UserStorage.decrementUserWallet(user.id, amount);
-      setBalance(UserStorage.getUserWalletBalance(user.id));
-      setAmount(0);
-    }
   };
 
   // Send Guild Coins to another user by username

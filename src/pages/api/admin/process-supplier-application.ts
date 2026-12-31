@@ -1,7 +1,8 @@
 import { NextApiRequest, NextApiResponse } from 'next';
-import bcrypt from 'bcryptjs';
 import { db } from '@/lib/db';
-import { sendEmail } from '@/lib/email';
+import { sendEmail, emailTemplates } from '@/lib/email';
+import { requireAdmin } from '@/lib/session';
+import crypto from 'crypto';
 
 interface SupplierApplication {
   id: string;
@@ -37,73 +38,21 @@ interface Supplier {
   rating: number;
 }
 
-// Generate unique supplier code
-function generateSupplierCode(companyName: string): string {
-  const prefix = 'SUP-';
-  const companyCode = companyName.substring(0, 4).toUpperCase().replace(/[^A-Z]/g, '');
-  const randomNum = Math.floor(1000 + Math.random() * 9000);
-  return `${prefix}${companyCode}${randomNum}`;
-}
-
-// Send welcome email with credentials
+// Send welcome email with credentials using luxury template
 async function sendSupplierWelcomeEmail(
   email: string,
   companyName: string,
-  supplierCode: string,
-  temporaryPassword: string
+  supplierId: string
 ): Promise<boolean> {
   try {
-    const emailContent = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2 style="color: #333;">Welcome to MIGISTUS Supplier Portal!</h2>
-        
-        <p>Dear ${companyName} Team,</p>
-        
-        <p>Congratulations! Your application to become a MIGISTUS supplier has been <strong>approved</strong>.</p>
-        
-        <div style="background-color: #f5f5f5; padding: 20px; border-radius: 5px; margin: 20px 0;">
-          <h3 style="color: #333; margin-top: 0;">Your Login Credentials</h3>
-          <p><strong>Email:</strong> ${email}</p>
-          <p><strong>Temporary Password:</strong> ${temporaryPassword}</p>
-          <p><strong>Supplier Code:</strong> ${supplierCode}</p>
-        </div>
-        
-        <p style="color: #d32f2f;"><strong>⚠️ Important:</strong> Please change your password after your first login for security.</p>
-        
-        <p>Access your supplier portal at: <a href="https://migistus.com/supplier-login">https://migistus.com/supplier-login</a></p>
-        
-        <h3>What you can do in your supplier portal:</h3>
-        <ul>
-          <li>✅ Add products to the voting system</li>
-          <li>✅ Monitor product performance</li>
-          <li>✅ View voting results and community feedback</li>
-          <li>✅ Track sales and analytics</li>
-          <li>✅ Manage your supplier profile</li>
-        </ul>
-        
-        <p>If you have any questions or need assistance, please contact our support team.</p>
-        
-        <p>Best regards,<br>
-        The MIGISTUS Team<br>
-        <a href="mailto:suppliers@migistus.com">suppliers@migistus.com</a></p>
-      </div>
-    `;
+    const loginUrl = `${process.env.APP_URL || 'http://localhost:3000'}/supplier-login`;
+    const emailTemplate = emailTemplates.supplierWelcome(companyName, supplierId, loginUrl);
 
     const result = await sendEmail({
       to: email,
-      subject: 'Welcome to MIGISTUS Supplier Portal - Account Approved',
-      text: `Welcome to MIGISTUS Supplier Portal!
-
-Your application has been approved. Login credentials:
-- Email: ${email}
-- Temporary Password: ${temporaryPassword}
-- Supplier Code: ${supplierCode}
-
-Access your portal at: https://migistus.com/supplier-login
-IMPORTANT: Change your password after first login.
-
-Best regards, The MIGISTUS Team`,
-      html: emailContent
+      subject: emailTemplate.subject,
+      text: emailTemplate.text,
+      html: emailTemplate.html
     });
 
     return result;
@@ -115,6 +64,9 @@ Best regards, The MIGISTUS Team`,
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === 'POST') {
+    const session = await requireAdmin(req, res);
+    if (!session) return;
+
     try {
       const { applicationId, action } = req.body;
 
@@ -135,15 +87,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       if (action === 'approve') {
         // Generate temporary password and supplier code
-        const temporaryPassword = Math.random().toString(36).slice(-12) + Math.random().toString(36).slice(-12).toUpperCase();
-        const supplierCode = generateSupplierCode(application.company_name);
-
+        const temporaryPassword = crypto.randomBytes(18).toString('base64url');
         // 1. Create user account with 'Supplier' tier
-        const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
         const newUser = await db.createUser({
           username: application.company_name.toLowerCase().replace(/\\s+/g, '_'),
           email: application.email,
-          password: hashedPassword,
+          password: temporaryPassword,
           tier: 'Supplier',
           firstName: application.contact_person.split(' ')[0] || application.contact_person,
           lastName: application.contact_person.split(' ').slice(1).join(' ') || ''
@@ -170,12 +119,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           productCategories: application.product_categories ? application.product_categories.split(',').map((c: string) => c.trim()) : []
         });
 
-        // 4. Send welcome email with credentials
+        // 4. Send welcome email with luxury template
         const emailSent = await sendSupplierWelcomeEmail(
           application.email,
           application.company_name,
-          supplierCode,
-          temporaryPassword
+          newUser.id.toString()
         );
 
         if (!emailSent) {
@@ -189,7 +137,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             id: newUser.id,
             email: newUser.email,
             username: newUser.username,
-            supplierCode,
             emailSent
           }
         });

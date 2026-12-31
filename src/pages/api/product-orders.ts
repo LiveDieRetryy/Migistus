@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
+import { getSessionFromRequest, requireAdmin } from '@/lib/session';
 
 interface ProductOrder {
   id: string;
@@ -19,10 +20,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   try {
     if (req.method === 'GET') {
+      const session = await getSessionFromRequest(req);
+      if (!session) {
+        return res.status(401).json({ error: 'Unauthorized' });
+      }
+
       const { productId, userId } = req.query;
 
       // Get specific user's order for a product
       if (productId && userId) {
+        if (session.userId !== Number(userId) && session.tier !== 'Admin') {
+          return res.status(403).json({ error: 'Forbidden' });
+        }
         const orders = await db.getProductOrders({
           productId: Number(productId),
           userId: Number(userId)
@@ -32,32 +41,46 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       // Get all orders for a product
       if (productId) {
+        if (session.tier !== 'Admin') {
+          return res.status(403).json({ error: 'Forbidden' });
+        }
         const orders = await db.getProductOrders({ productId: Number(productId) });
         return res.status(200).json({ orders });
       }
 
       // Get all orders for a user
       if (userId) {
+        if (session.userId !== Number(userId) && session.tier !== 'Admin') {
+          return res.status(403).json({ error: 'Forbidden' });
+        }
         const orders = await db.getProductOrders({ userId: Number(userId) });
         return res.status(200).json({ orders });
       }
 
       // Return all orders
+      if (session.tier !== 'Admin') {
+        return res.status(403).json({ error: 'Forbidden' });
+      }
       const orders = await db.getProductOrders();
       return res.status(200).json({ orders });
     }
 
     if (req.method === 'POST') {
-      const { productId, userId, username, quantity } = req.body;
+      const session = await getSessionFromRequest(req);
+      if (!session) {
+        return res.status(401).json({ error: 'Unauthorized' });
+      }
 
-      if (!productId || !userId || !username || !quantity) {
+      const { productId, quantity } = req.body;
+
+      if (!productId || !Number.isInteger(quantity) || quantity <= 0) {
         return res.status(400).json({ error: 'Missing required fields' });
       }
 
       // Check if user already has an order for this product
       const existingOrders = await db.getProductOrders({
         productId: Number(productId),
-        userId: Number(userId)
+        userId: session.userId
       });
 
       if (existingOrders.length > 0) {
@@ -70,8 +93,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // Create new order
       const newOrder = await db.createProductOrder({
         productId: Number(productId),
-        userId: Number(userId),
-        username,
+        userId: session.userId,
+        username: session.username,
         quantity: Number(quantity)
       });
 
@@ -79,6 +102,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (req.method === 'PUT') {
+      const adminSession = await requireAdmin(req, res);
+      if (!adminSession) return;
+
       const { orderId, status } = req.body;
 
       if (!orderId || !status) {
@@ -95,6 +121,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (req.method === 'DELETE') {
+      const session = await getSessionFromRequest(req);
+      if (!session) {
+        return res.status(401).json({ error: 'Unauthorized' });
+      }
+
       const { orderId } = req.query;
 
       if (!orderId) {
@@ -102,13 +133,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       // Mark as cancelled instead of deleting
-      const order = await db.updateProductOrderStatus(orderId as string, 'cancelled');
+      const orders = await db.getProductOrders({ userId: session.userId });
+      const existingOrder = orders.find((item: Record<string, unknown>) => String(item.id) === String(orderId));
+      if (!existingOrder && session.tier !== 'Admin') {
+        return res.status(403).json({ error: 'Forbidden' });
+      }
+
+      const updatedOrder = await db.updateProductOrderStatus(orderId as string, 'cancelled');
       
-      if (!order) {
+      if (!updatedOrder) {
         return res.status(404).json({ error: 'Order not found' });
       }
 
-      return res.status(200).json({ message: 'Order cancelled', order });
+      return res.status(200).json({ message: 'Order cancelled', order: updatedOrder });
     }
 
     return res.status(405).json({ error: 'Method not allowed' });

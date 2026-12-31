@@ -1,7 +1,8 @@
 // pages/api/messages/react.ts
 import { NextApiRequest, NextApiResponse } from 'next';
-import { sql } from '@vercel/postgres';
+import { createClient } from '@vercel/postgres';
 import { getSessionFromRequest } from '@/lib/session';
+import { toggleMessageReaction } from '@/lib/authorization';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -22,66 +23,54 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(400).json({ error: 'Message ID and emoji required' });
     }
 
-    // Get current reactions
-    const message = await sql`
-      SELECT reactions FROM direct_messages WHERE id = ${messageId}
-    `;
+    const client = createClient();
+    await client.connect();
+    await client.query('BEGIN');
 
-    if (message.rows.length === 0) {
-      return res.status(404).json({ error: 'Message not found' });
-    }
+    try {
+      const message = await client.query(
+        `SELECT dm.reactions
+         FROM direct_messages dm
+         JOIN conversations c ON c.id = dm.conversation_id
+         WHERE dm.id = $1
+           AND (c.user1_id = $2 OR c.user2_id = $2)
+         FOR UPDATE`,
+        [messageId, userId]
+      );
 
-    let reactions = message.rows[0].reactions || [];
-    
-    // Parse reactions if it's a string (JSONB from database)
-    if (typeof reactions === 'string') {
-      try {
-        reactions = JSON.parse(reactions);
-      } catch {
-        reactions = [];
+      if (message.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Message not found' });
       }
-    }
 
-    // Find if this emoji already exists
-    const emojiIndex = reactions.findIndex((r: any) => r.emoji === emoji);
-
-    if (emojiIndex !== -1) {
-      // Emoji exists, toggle user's reaction
-      const userIndex = reactions[emojiIndex].users.indexOf(userId);
-      
-      if (userIndex !== -1) {
-        // User already reacted with this emoji, remove their reaction
-        reactions[emojiIndex].users.splice(userIndex, 1);
-        
-        // If no users left with this emoji, remove the emoji entirely
-        if (reactions[emojiIndex].users.length === 0) {
-          reactions.splice(emojiIndex, 1);
+      let storedReactions = message.rows[0].reactions || [];
+      if (typeof storedReactions === 'string') {
+        try {
+          storedReactions = JSON.parse(storedReactions);
+        } catch {
+          storedReactions = [];
         }
-      } else {
-        // User hasn't reacted with this emoji, add them
-        reactions[emojiIndex].users.push(userId);
       }
-    } else {
-      // New emoji, add it with this user
-      reactions.push({
-        emoji: emoji,
-        users: [userId]
+      const reactions = toggleMessageReaction(storedReactions, userId, String(emoji));
+
+      await client.query(
+        'UPDATE direct_messages SET reactions = $1 WHERE id = $2',
+        [JSON.stringify(reactions), messageId]
+      );
+      await client.query('COMMIT');
+
+      console.log(`[react] User ${userId} reacted to message ${messageId} with ${emoji}`);
+
+      return res.status(200).json({
+        success: true,
+        reactions: reactions
       });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
     }
-
-    // Update the message with new reactions
-    await sql`
-      UPDATE direct_messages 
-      SET reactions = ${JSON.stringify(reactions)}
-      WHERE id = ${messageId}
-    `;
-
-    console.log(`[react] User ${userId} reacted to message ${messageId} with ${emoji}`);
-
-    return res.status(200).json({ 
-      success: true,
-      reactions: reactions
-    });
   } catch (error) {
     console.error('Error updating reaction:', error);
     return res.status(500).json({ error: 'Failed to update reaction' });

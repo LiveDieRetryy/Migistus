@@ -1,6 +1,7 @@
 import { ReactNode, useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
+import { useAuth } from "@/context/AuthContext";
 
 type DashboardLayoutProps = {
   children: ReactNode;
@@ -77,14 +78,6 @@ const NAVIGATION_ITEMS = [
     description: "Performance insights",
     category: "analytics"
   },
-  {
-    id: "content",
-    title: "Content",
-    icon: "🎨",
-    href: "/kingdom/content",
-    description: "Site content & media",
-    category: "analytics"
-  },
   // Settings & Moderation
   {
     id: "settings",
@@ -147,6 +140,7 @@ const QUICK_ACTIONS = [
 
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [activeItem, setActiveItem] = useState("");  
@@ -169,6 +163,12 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   >("healthy");
   const [lastSync, setLastSync] = useState<Date>(new Date());
 
+  useEffect(() => {
+    if (!authLoading && user?.tier !== "Admin") {
+      router.replace("/admin-login");
+    }
+  }, [authLoading, router, user?.tier]);
+
   // Set active item based on current route
   useEffect(() => {
     const currentPath = router.pathname;
@@ -179,7 +179,10 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   }, [router.pathname]);
 
   // Fetch badge data and system status
-  useEffect(() => {    const fetchBadgeData = async () => {
+  useEffect(() => {
+    if (authLoading || user?.tier !== "Admin") return;
+
+    const fetchBadgeData = async () => {
       try {
         const [usersRes, productsRes, supplierProductsRes, supplierApplicationsRes, refundsRes, reportsRes] = await Promise.all([
           fetch("/api/users").catch(() => null),
@@ -237,7 +240,15 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     fetchBadgeData();
     const interval = setInterval(fetchBadgeData, 30000); // Update every 30 seconds
     return () => clearInterval(interval);
-  }, []);
+  }, [authLoading, user?.tier]);
+
+  if (authLoading) {
+    return <div className="min-h-screen bg-zinc-950 flex items-center justify-center text-yellow-400">Checking administrator access...</div>;
+  }
+
+  if (user?.tier !== "Admin") {
+    return null;
+  }
 
   const getStatusColor = () => {
     switch (systemStatus) {

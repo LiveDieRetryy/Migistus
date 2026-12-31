@@ -1,8 +1,12 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from "@/lib/db";
+import { getSessionFromRequest, requireAdmin } from "@/lib/session";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "GET") {
+    const session = await requireAdmin(req, res);
+    if (!session) return;
+
     try {
       const { reason } = req.query;
 
@@ -19,10 +23,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
   } else if (req.method === "POST") {
     try {
+      const session = await getSessionFromRequest(req);
+      if (!session) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
       const report = req.body;
 
       const newReport = await db.createReport({
-        reporterId: report.reporterId,
+        reporterId: session.userId,
         reportedUserId: report.reportedUserId,
         reportedContentType: report.reportedContentType,
         reportedContentId: report.reportedContentId,

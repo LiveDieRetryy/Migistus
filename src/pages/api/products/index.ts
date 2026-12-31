@@ -1,8 +1,9 @@
 // pages/api/products/index.ts
 import type { NextApiRequest, NextApiResponse } from "next";
 import { productStorage } from '@/utils/productStorageV2';
-import { processLifecycleTransitions, DEFAULT_LIFECYCLE_CONFIG } from "@/utils/productLifecycle";
 import { appCache as cache } from '@/lib/cache';
+import { requireAdmin } from '@/lib/session';
+import { sanitizeRichText } from '@/lib/htmlSanitizer';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -19,21 +20,27 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(200).json(cached);
       }
       
-      const filters: any = {};
+      const filters: { stage?: string; category?: string; featured?: boolean } = {};
       if (stage) filters.stage = stage as string;
       if (category) filters.category = category as string;
       if (featured !== undefined) filters.featured = featured === 'true';
 
-      const products = await productStorage.getProducts(filters);
+      const products = (await productStorage.getProducts(filters)).map((product: any) => ({
+        ...product,
+        description: sanitizeRichText(product.description),
+        fullDescription: product.fullDescription
+          ? sanitizeRichText(product.fullDescription)
+          : product.fullDescription,
+      }));
       
       console.log('API: Returning products:', products.length);
       console.log('API: Pending review products:', 0);
       
       const stages = {
-        voting: products.filter((p: any) => p.stage === 'voting').length,
-        comingSoon: products.filter((p: any) => p.stage === 'coming-soon').length,
-        communityDrops: products.filter((p: any) => p.stage === 'community-drops').length,
-        recentlyCompleted: products.filter((p: any) => p.stage === 'recently-completed').length
+        voting: products.filter((p: Record<string, unknown>) => p.stage === 'voting').length,
+        comingSoon: products.filter((p: Record<string, unknown>) => p.stage === 'coming-soon').length,
+        communityDrops: products.filter((p: Record<string, unknown>) => p.stage === 'community-drops').length,
+        recentlyCompleted: products.filter((p: Record<string, unknown>) => p.stage === 'recently-completed').length
       };
       console.log('API: Stage breakdown:', stages);
       
@@ -46,6 +53,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (req.method === 'POST') {
+      const session = await requireAdmin(req, res);
+      if (!session) return;
       const newProduct = await productStorage.createProduct(req.body);
       // Invalidate all product list caches
       cache.invalidatePattern('products:.*');
@@ -53,6 +62,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (req.method === 'PUT') {
+      const session = await requireAdmin(req, res);
+      if (!session) return;
       const { id, ...updateData } = req.body;
       if (!id) return res.status(400).json({ error: 'Product ID required' });
       
@@ -63,6 +74,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (req.method === 'DELETE') {
+      const session = await requireAdmin(req, res);
+      if (!session) return;
       const { id } = req.query;
       if (!id) return res.status(400).json({ error: 'Missing ID to delete' });
       
@@ -73,8 +86,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     return res.status(405).json({ error: 'Method not allowed' });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Products API error:', error);
-    return res.status(500).json({ error: error.message || 'Internal server error' });
+    return res.status(500).json({
+      error: error instanceof Error ? error.message : 'Internal server error'
+    });
   }
 }

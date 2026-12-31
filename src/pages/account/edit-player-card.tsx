@@ -3,13 +3,15 @@ import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Camera, Save, X, User, Image as ImageIcon, FileText, Award, MapPin, AlertCircle, Sparkles } from 'lucide-react';
+import { Camera, Save, X, User, Image as ImageIcon, FileText, Award, MapPin, AlertCircle, Sparkles, Type, ChevronDown } from 'lucide-react';
 import MainNavbar from '@/components/nav/MainNavbar';
 import { useAuth } from '@/context/AuthContext';
 import { UserStorage3 as UserStorage } from '@/utils/userStorage';
 import AvatarEffects, { AvatarEffectType } from '@/components/effects/AvatarEffects';
 import ProfileEffects, { ProfileEffectType } from '@/components/effects/ProfileEffects';
+import TextEffects from '@/components/effects/TextEffects';
 import { avatarEffects, profileEffects, canUserAccessEffect, getTierColor, getTierBadge } from '@/lib/effects';
+import { DisplayNameFont, DisplayNameEffect, TextEffectType, displayNameFonts, displayNameEffects, textEffects, displayNameColors, canAccessDisplayNameStyling, getDisplayNameClasses, getDisplayNameStyle, needsSecondaryColor } from '@/lib/displayNameStyles';
 
 interface UserProfile {
   id: number;
@@ -21,6 +23,11 @@ interface UserProfile {
   bio?: string;
   joinedDate?: string;
   country?: string;
+  displayNameFont?: DisplayNameFont;
+  displayNameEffect?: DisplayNameEffect;
+  displayNameTextEffect?: TextEffectType;
+  displayNameColor?: string;
+  displayNameColorSecondary?: string;
   location?: {
     country?: string;
     city?: string;
@@ -68,7 +75,29 @@ export default function EditPlayerCard() {
     country: '',
     avatarEffect: 'none' as AvatarEffectType,
     profileEffect: 'none' as ProfileEffectType,
+    displayNameFont: 'gg-sans' as DisplayNameFont,
+    displayNameEffect: 'solid' as DisplayNameEffect,
+    displayNameTextEffect: 'none' as TextEffectType,
+    displayNameColor: '#ffffff',
+    displayNameColorSecondary: '#000000',
   });
+  const [selectedColorSlot, setSelectedColorSlot] = useState<'primary' | 'secondary'>('primary');
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
+    banner: false,
+    avatar: false,
+    bio: false,
+    location: false,
+    displayName: false,
+    avatarEffect: false,
+    profileEffect: false,
+  });
+
+  const toggleSection = (section: string) => {
+    setExpandedSections(prev => ({
+      ...prev,
+      [section]: !prev[section]
+    }));
+  };
 
   // Account navigation items
   const getProfileSlug = () => {
@@ -138,6 +167,11 @@ export default function EditPlayerCard() {
           country: data.location?.country || data.country || '',
           avatarEffect: (data.avatarEffect as AvatarEffectType) || 'none',
           profileEffect: (data.profileEffect as ProfileEffectType) || 'none',
+          displayNameFont: (data.displayNameFont as DisplayNameFont) || 'gg-sans',
+          displayNameEffect: (data.displayNameEffect as DisplayNameEffect) || 'solid',
+          displayNameTextEffect: (data.displayNameTextEffect as TextEffectType) || 'none',
+          displayNameColor: data.displayNameColor || '#ffffff',
+          displayNameColorSecondary: data.displayNameColorSecondary || '#000000',
         });
       }
     } catch (error) {
@@ -385,6 +419,11 @@ export default function EditPlayerCard() {
           banner: finalBannerUrl || null,
           avatarEffect: editForm.avatarEffect,
           profileEffect: editForm.profileEffect,
+          displayNameFont: editForm.displayNameFont,
+          displayNameEffect: editForm.displayNameEffect,
+          displayNameTextEffect: editForm.displayNameTextEffect,
+          displayNameColor: editForm.displayNameColor,
+          displayNameColorSecondary: editForm.displayNameColorSecondary,
           location: {
             city: editForm.city,
             country: editForm.country,
@@ -392,8 +431,24 @@ export default function EditPlayerCard() {
         }),
       });
 
-      if (response.ok) {
+      console.log('📡 Profile update response status:', response.status, response.statusText);
+      
+      const responseData = await response.json();
+      console.log('📦 Profile update response data:', responseData);
+
+      if (response.ok && responseData.success) {
         setMessage({ type: 'success', text: 'Player card updated successfully!' });
+        
+        // Force clear the users cache by fetching with no-cache
+        try {
+          await fetch('/api/users', {
+            method: 'GET',
+            cache: 'no-store',
+            headers: { 'Cache-Control': 'no-cache' }
+          });
+        } catch (e) {
+          console.log('Cache clear request sent');
+        }
         
         // Reload profile to get fresh data
         await loadProfile();
@@ -403,7 +458,8 @@ export default function EditPlayerCard() {
           window.dispatchEvent(new Event('user-profile-updated'));
         }
       } else {
-        setMessage({ type: 'error', text: 'Failed to update player card' });
+        console.error('❌ Update failed:', responseData);
+        setMessage({ type: 'error', text: responseData.error || 'Failed to update player card' });
       }
     } catch (error) {
       console.error('Error saving player card:', error);
@@ -502,13 +558,21 @@ export default function EditPlayerCard() {
                 </div>
               )}
 
-              <div className="space-y-8">
+              <div className="space-y-4">
                 {/* Banner Section */}
-                <div>
-                  <label className="flex items-center gap-2 text-lg font-semibold text-white mb-3">
-                    <ImageIcon className="w-5 h-5 text-yellow-400" />
-                    Profile Banner
-                  </label>
+                <div className="border border-zinc-700 rounded-xl overflow-hidden">
+                  <button
+                    onClick={() => toggleSection('banner')}
+                    className="w-full flex items-center justify-between p-4 bg-zinc-800/50 hover:bg-zinc-800 transition-colors"
+                  >
+                    <label className="flex items-center gap-2 text-lg font-semibold text-white cursor-pointer">
+                      <ImageIcon className="w-5 h-5 text-yellow-400" />
+                      Profile Banner
+                    </label>
+                    <span className={`text-yellow-400 transition-transform ${expandedSections.banner ? 'rotate-180' : ''}`}>▼</span>
+                  </button>
+                  {expandedSections.banner && (
+                  <div className="p-4">
                   <div 
                     ref={bannerRef}
                     className="relative h-40 bg-zinc-800 rounded-xl overflow-hidden border-2 border-zinc-700 hover:border-yellow-500/50 transition-colors group"
@@ -642,14 +706,24 @@ export default function EditPlayerCard() {
                   )}
                   
                   <p className="text-xs text-zinc-400 mt-2">Recommended: 1200x400px, max 10MB</p>
+                  </div>
+                  )}
                 </div>
 
                 {/* Avatar Section */}
-                <div>
-                  <label className="flex items-center gap-2 text-lg font-semibold text-white mb-3">
-                    <User className="w-5 h-5 text-yellow-400" />
-                    Profile Avatar
-                  </label>
+                <div className="border border-zinc-700 rounded-xl overflow-hidden">
+                  <button
+                    onClick={() => toggleSection('avatar')}
+                    className="w-full flex items-center justify-between p-4 bg-zinc-800/50 hover:bg-zinc-800 transition-colors"
+                  >
+                    <label className="flex items-center gap-2 text-lg font-semibold text-white cursor-pointer">
+                      <User className="w-5 h-5 text-yellow-400" />
+                      Profile Avatar
+                    </label>
+                    <span className={`text-yellow-400 transition-transform ${expandedSections.avatar ? 'rotate-180' : ''}`}>▼</span>
+                  </button>
+                  {expandedSections.avatar && (
+                  <div className="p-4">
                   <div className="flex flex-col gap-4">
                     <div 
                       ref={avatarRef}
@@ -774,14 +848,24 @@ export default function EditPlayerCard() {
                     
                     <p className="text-xs text-zinc-400 text-center">Recommended: 400x400px, max 5MB</p>
                   </div>
+                  </div>
+                  )}
                 </div>
 
                 {/* Bio Section */}
-                <div>
-                  <label className="flex items-center gap-2 text-lg font-semibold text-white mb-3">
-                    <FileText className="w-5 h-5 text-yellow-400" />
-                    Bio
-                  </label>
+                <div className="border border-zinc-700 rounded-xl overflow-hidden">
+                  <button
+                    onClick={() => toggleSection('bio')}
+                    className="w-full flex items-center justify-between p-4 bg-zinc-800/50 hover:bg-zinc-800 transition-colors"
+                  >
+                    <label className="flex items-center gap-2 text-lg font-semibold text-white cursor-pointer">
+                      <FileText className="w-5 h-5 text-yellow-400" />
+                      Bio
+                    </label>
+                    <span className={`text-yellow-400 transition-transform ${expandedSections.bio ? 'rotate-180' : ''}`}>▼</span>
+                  </button>
+                  {expandedSections.bio && (
+                  <div className="p-4">
                   <textarea
                     value={editForm.bio}
                     onChange={(e) => setEditForm({ ...editForm, bio: e.target.value })}
@@ -793,14 +877,24 @@ export default function EditPlayerCard() {
                   <p className="text-xs text-zinc-400 mt-2">
                     {editForm.bio.length}/200 characters
                   </p>
+                  </div>
+                  )}
                 </div>
 
                 {/* Location Section */}
-                <div>
-                  <label className="flex items-center gap-2 text-lg font-semibold text-white mb-3">
-                    <MapPin className="w-5 h-5 text-yellow-400" />
-                    Location
-                  </label>
+                <div className="border border-zinc-700 rounded-xl overflow-hidden">
+                  <button
+                    onClick={() => toggleSection('location')}
+                    className="w-full flex items-center justify-between p-4 bg-zinc-800/50 hover:bg-zinc-800 transition-colors"
+                  >
+                    <label className="flex items-center gap-2 text-lg font-semibold text-white cursor-pointer">
+                      <MapPin className="w-5 h-5 text-yellow-400" />
+                      Location
+                    </label>
+                    <span className={`text-yellow-400 transition-transform ${expandedSections.location ? 'rotate-180' : ''}`}>▼</span>
+                  </button>
+                  {expandedSections.location && (
+                  <div className="p-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <input
@@ -821,14 +915,195 @@ export default function EditPlayerCard() {
                       />
                     </div>
                   </div>
+                  </div>
+                  )}
+                </div>
+
+                {/* Display Name Styling Section */}
+                <div className="border-2 border-yellow-500/30 rounded-xl overflow-hidden bg-gradient-to-br from-yellow-500/5 to-orange-500/5">
+                  <button
+                    onClick={() => toggleSection('displayName')}
+                    className="w-full flex items-center justify-between p-4 bg-zinc-800/30 hover:bg-zinc-800/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Type className="w-5 h-5 text-yellow-400" />
+                      <span className="text-lg font-semibold text-white">Display Name Style</span>
+                      <span className="text-xs px-2 py-1 bg-yellow-500/20 text-yellow-400 rounded-full font-bold">
+                        {profile?.tier === 'Administrator' ? 'ADMIN' : profile?.tier === 'MIGISTUS' ? 'MIGISTUS' : 'EXCLUSIVE'} FEATURE
+                      </span>
+                    </div>
+                    <span className={`text-yellow-400 transition-transform ${expandedSections.displayName ? 'rotate-180' : ''}`}>▼</span>
+                  </button>
+                  {expandedSections.displayName && (
+                  <div className="p-6">
+                  <p className="text-sm text-zinc-400 mb-6">Customize how your name appears across the platform</p>
+
+                    {/* Preview */}
+                    <div className="mb-6 p-6 bg-zinc-900/50 rounded-xl border border-yellow-500/30 flex justify-center">
+                      {editForm.displayNameTextEffect && editForm.displayNameTextEffect !== 'none' ? (
+                        <TextEffects
+                          text={user?.username || 'Username'}
+                          effect={editForm.displayNameTextEffect}
+                          className={`text-3xl font-bold ${getDisplayNameClasses(editForm.displayNameFont, editForm.displayNameEffect, editForm.displayNameColor)}`}
+                          as="h3"
+                        />
+                      ) : (
+                        <h3 
+                          className={`text-3xl font-bold ${getDisplayNameClasses(editForm.displayNameFont, editForm.displayNameEffect, editForm.displayNameColor)}`}
+                          style={getDisplayNameStyle(editForm.displayNameColor, editForm.displayNameEffect, editForm.displayNameColorSecondary)}
+                        >
+                          {user?.username || 'Username'}
+                        </h3>
+                      )}
+                    </div>
+
+                    {/* Choose Font */}
+                    <div className="mb-6">
+                      <label className="text-sm font-semibold text-white mb-3 block">Choose Font</label>
+                      <div className="grid grid-cols-4 gap-2">
+                        {displayNameFonts.map((font) => (
+                          <button
+                            key={font.id}
+                            onClick={() => setEditForm({ ...editForm, displayNameFont: font.id as DisplayNameFont })}
+                            className={`p-3 rounded-lg border-2 transition-all ${
+                              editForm.displayNameFont === font.id
+                                ? 'border-yellow-500 bg-yellow-500/10'
+                                : 'border-zinc-700 bg-zinc-800 hover:border-zinc-600'
+                            }`}
+                          >
+                            <div className={`text-2xl font-bold mb-1 ${font.class}`}>Gg</div>
+                            <div className="text-xs text-zinc-400">{font.name}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Choose Effect */}
+                    <div className="mb-6">
+                      <label className="text-sm font-semibold text-white mb-3 block">Choose Style Effect</label>
+                      <div className="grid grid-cols-5 gap-2">
+                        {displayNameEffects.map((effect) => (
+                          <button
+                            key={effect.id}
+                            onClick={() => setEditForm({ ...editForm, displayNameEffect: effect.id as DisplayNameEffect })}
+                            className={`p-3 rounded-lg border-2 transition-all ${
+                              editForm.displayNameEffect === effect.id
+                                ? 'border-yellow-500 bg-yellow-500/10'
+                                : 'border-zinc-700 bg-zinc-800 hover:border-zinc-600'
+                            }`}
+                          >
+                            <div className={`text-sm font-medium ${effect.class}`}>
+                              {effect.name}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Choose Animated Text Effect */}
+                    <div className="mb-6">
+                      <label className="text-sm font-semibold text-white mb-3 block flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-yellow-400" />
+                        Choose Animation
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {textEffects.map((effect) => (
+                          <button
+                            key={effect.id}
+                            onClick={() => setEditForm({ ...editForm, displayNameTextEffect: effect.id as TextEffectType })}
+                            className={`p-3 rounded-lg border-2 transition-all text-left ${
+                              editForm.displayNameTextEffect === effect.id
+                                ? 'border-yellow-500 bg-yellow-500/10'
+                                : 'border-zinc-700 bg-zinc-800 hover:border-zinc-600'
+                            }`}
+                          >
+                            <div className="text-sm font-semibold text-white mb-1">{effect.name}</div>
+                            <div className="text-xs text-zinc-400">{effect.description}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Choose Color Slot */}
+                    <div>
+                      <label className="text-sm font-semibold text-white mb-2 block">
+                        {needsSecondaryColor(editForm.displayNameEffect) ? 'Select Color Slot & Choose Color' : 'Choose Color'}
+                      </label>
+                      <div className="flex gap-1.5">
+                        {/* Color Slot Selectors (A & B) - Only show for multi-color effects */}
+                        {needsSecondaryColor(editForm.displayNameEffect) && (
+                          <>
+                            <button
+                              onClick={() => setSelectedColorSlot('primary')}
+                              className={`w-14 h-14 rounded-md border-2 transition-all flex-shrink-0 ${
+                                selectedColorSlot === 'primary'
+                                  ? 'border-yellow-500'
+                                  : 'border-zinc-700 hover:border-zinc-600'
+                              }`}
+                              style={{ backgroundColor: editForm.displayNameColor }}
+                              title="Color A (Primary)"
+                            />
+                            <button
+                              onClick={() => setSelectedColorSlot('secondary')}
+                              className={`w-14 h-14 rounded-md border-2 transition-all flex-shrink-0 ${
+                                selectedColorSlot === 'secondary'
+                                  ? 'border-yellow-500'
+                                  : 'border-zinc-700 hover:border-zinc-600'
+                              }`}
+                              style={{ backgroundColor: editForm.displayNameColorSecondary }}
+                              title="Color B (Secondary)"
+                            />
+                          </>
+                        )}
+                        {/* Color Palette - All colors in small grid */}
+                        <div className="grid grid-cols-10 gap-1 auto-rows-min flex-1">
+                          {displayNameColors.map((color) => (
+                            <button
+                              key={color}
+                              onClick={() => {
+                                if (needsSecondaryColor(editForm.displayNameEffect)) {
+                                  // Set the selected slot's color
+                                  if (selectedColorSlot === 'primary') {
+                                    setEditForm({ ...editForm, displayNameColor: color });
+                                  } else {
+                                    setEditForm({ ...editForm, displayNameColorSecondary: color });
+                                  }
+                                } else {
+                                  // Just set primary color
+                                  setEditForm({ ...editForm, displayNameColor: color });
+                                }
+                              }}
+                              className={`w-full aspect-square rounded border-2 transition-all ${
+                                (selectedColorSlot === 'primary' && editForm.displayNameColor === color) ||
+                                (selectedColorSlot === 'secondary' && editForm.displayNameColorSecondary === color) ||
+                                (!needsSecondaryColor(editForm.displayNameEffect) && editForm.displayNameColor === color)
+                                  ? 'border-yellow-500'
+                                  : 'border-zinc-700 hover:border-zinc-600'
+                              }`}
+                              style={{ backgroundColor: color }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  )}
                 </div>
 
                 {/* Avatar Effects Section */}
-                <div>
-                  <label className="flex items-center gap-2 text-lg font-semibold text-white mb-3">
-                    <Sparkles className="w-5 h-5 text-yellow-400" />
-                    Avatar Effect
-                  </label>
+                <div className="border border-zinc-700 rounded-xl overflow-hidden">
+                  <button
+                    onClick={() => toggleSection('avatarEffect')}
+                    className="w-full flex items-center justify-between p-4 bg-zinc-800/50 hover:bg-zinc-800 transition-colors"
+                  >
+                    <label className="flex items-center gap-2 text-lg font-semibold text-white cursor-pointer">
+                      <Sparkles className="w-5 h-5 text-yellow-400" />
+                      Avatar Effect
+                    </label>
+                    <span className={`text-yellow-400 transition-transform ${expandedSections.avatarEffect ? 'rotate-180' : ''}`}>▼</span>
+                  </button>
+                  {expandedSections.avatarEffect && (
+                  <div className="p-4">
                   <p className="text-sm text-zinc-400 mb-4">Choose an animated effect for your avatar</p>
                   
                   {/* Preview */}
@@ -881,14 +1156,24 @@ export default function EditPlayerCard() {
                       );
                     })}
                   </div>
+                  </div>
+                  )}
                 </div>
 
                 {/* Profile Effects Section */}
-                <div>
-                  <label className="flex items-center gap-2 text-lg font-semibold text-white mb-3">
-                    <Sparkles className="w-5 h-5 text-yellow-400" />
-                    Profile Background Effect
-                  </label>
+                <div className="border border-zinc-700 rounded-xl overflow-hidden">
+                  <button
+                    onClick={() => toggleSection('profileEffect')}
+                    className="w-full flex items-center justify-between p-4 bg-zinc-800/50 hover:bg-zinc-800 transition-colors"
+                  >
+                    <label className="flex items-center gap-2 text-lg font-semibold text-white cursor-pointer">
+                      <Sparkles className="w-5 h-5 text-yellow-400" />
+                      Profile Background Effect
+                    </label>
+                    <span className={`text-yellow-400 transition-transform ${expandedSections.profileEffect ? 'rotate-180' : ''}`}>▼</span>
+                  </button>
+                  {expandedSections.profileEffect && (
+                  <div className="p-4">
                   <p className="text-sm text-zinc-400 mb-4">Add an animated background to your player card</p>
                   
                   {/* Preview */}
@@ -937,6 +1222,8 @@ export default function EditPlayerCard() {
                       );
                     })}
                   </div>
+                  </div>
+                  )}
                 </div>
 
                 {/* Action Buttons */}

@@ -51,7 +51,7 @@ import {
 } from "lucide-react";
 import MainNavbar from "@/components/nav/MainNavbar";
 import { useAuth } from "@/context/AuthContext";
-import { getStageInfo, getDaysInStage, processLifecycleTransitions, DEFAULT_LIFECYCLE_CONFIG } from "@/utils/productLifecycle";
+import { getStageInfo, getDaysInStage, DEFAULT_LIFECYCLE_CONFIG } from "@/utils/productLifecycle";
 
 interface Product {
   id: number;
@@ -320,10 +320,6 @@ export default function ProductPage() {
       
       const data = await response.json();
       let productData = data.product || data;
-      
-      // Process lifecycle transitions to ensure stage is up-to-date
-      const processedProducts = processLifecycleTransitions([productData], DEFAULT_LIFECYCLE_CONFIG);
-      productData = processedProducts[0];
       
       // Fetch verified suppliers and validate/set supplier
       try {
@@ -877,28 +873,29 @@ export default function ProductPage() {
 
   const handleAddToCart = async () => {
     if (!isAuthenticated || !user || !product) {
-      router.push('/login-new');
+      router.push('/login');
       return;
     }
 
     try {
-      const response = await fetch('/api/cart/items', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          productId: product.id,
-          productName: product.name,
-          productImage: product.image || product.images?.[0],
-          productPrice: product.price,
-          productSlug: product.slug,
-          quantity: quantity,
-        })
-      });
+      const cartItem = {
+        productId: product.id,
+        productName: product.name,
+        productImage: product.image || product.images?.[0],
+        productPrice: product.price,
+        productSlug: product.slug,
+        quantity,
+      };
+      const existingCart = JSON.parse(localStorage.getItem('migistus_cart') || '[]');
+      const existingIndex = existingCart.findIndex((item: any) => item.productId === product.id);
+      if (existingIndex >= 0) {
+        existingCart[existingIndex].quantity += quantity;
+      } else {
+        existingCart.push(cartItem);
+      }
+      localStorage.setItem('migistus_cart', JSON.stringify(existingCart));
 
-      if (response.ok) {
+      {
         // Track add to cart
         const { getAnalytics } = await import('@/lib/analytics');
         getAnalytics().trackCustom('add_to_cart', {
@@ -910,11 +907,8 @@ export default function ProductPage() {
         
         // Show success toast
         setVoteToast({ show: true, message: `Added ${quantity} item(s) to cart!`, type: 'success' });
+        window.dispatchEvent(new Event('cart-updated'));
         setTimeout(() => setVoteToast({ show: false, message: '', type: 'success' }), 3000);
-      } else {
-        const errorData = await response.json();
-        setVoteToast({ show: true, message: errorData.error || 'Failed to add to cart', type: 'error' });
-        setTimeout(() => setVoteToast({ show: false, message: '', type: 'error' }), 3000);
       }
     } catch (error) {
       console.error("Failed to add to cart:", error);
@@ -925,25 +919,24 @@ export default function ProductPage() {
 
   const handleBuyNow = async () => {
     if (!isAuthenticated || !user || !product) {
-      router.push('/login-new');
+      router.push('/login');
       return;
     }
 
     try {
-      // Add to cart first
-      const response = await fetch('/api/cart/items', {
+      const response = await fetch('/api/orders', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         credentials: 'include',
         body: JSON.stringify({
-          productId: product.id,
-          productName: product.name,
-          productImage: product.image || product.images?.[0],
-          productPrice: product.price,
-          productSlug: product.slug,
-          quantity: quantity,
+          items: [{
+            productId: product.id,
+            quantity,
+          }],
+          useWallet: true,
+          notes: 'Created from Buy Now',
         })
       });
 
@@ -958,7 +951,7 @@ export default function ProductPage() {
         });
         
         // Redirect to checkout immediately
-        router.push('/checkout');
+        router.push('/account/orders');
       } else {
         const errorData = await response.json();
         setVoteToast({ show: true, message: errorData.error || 'Failed to process order', type: 'error' });

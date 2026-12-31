@@ -51,26 +51,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(400).json({ error: 'Invoice already paid' });
       }
 
-      // Create payment transaction
+      // Create a pending transaction. Completion is handled only by verified provider webhooks.
       const transaction = await paymentStorage.createTransaction({
         userId: session.userId,
         type: 'payment',
         amount: parseFloat(invoice.amount),
         currency: invoice.currency,
-        status: 'completed',
+        status: 'pending',
         paymentMethodId: paymentMethodId ? parseInt(paymentMethodId) : undefined,
         description: `Payment for invoice #${invoiceId}`
       });
 
-      // Update invoice status
-      await paymentStorage.updateInvoiceStatus(
-        invoiceId,
-        'paid',
-        new Date().toISOString()
-      );
-
       return res.status(200).json({ 
         success: true, 
+        message: 'Payment submitted for provider verification',
         transaction,
         invoice: await paymentStorage.getInvoice(invoiceId)
       });

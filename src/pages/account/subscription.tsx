@@ -90,7 +90,7 @@ export default function Subscription() {
 
   const currentTier = user?.tier || "Initiate";
 
-  const handleUpgrade = async (planId: 'guild' | 'elite') => {
+  const handleUpgrade = async (planId: 'guild') => {
     if (!isAuthenticated || !user) {
       if (typeof window !== 'undefined' && (window as any).openAuthModal) {
         (window as any).openAuthModal('register');
@@ -176,11 +176,11 @@ export default function Subscription() {
 
           // If still no subscription ID, just update the tier directly (for manually upgraded test accounts)
           if (!subscriptionId) {
-            const response = await fetch(`/api/users/${user.id}`, {
-              method: 'PUT',
+            const response = await fetch('/api/subscriptions/downgrade', {
+              method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                tier: targetTier,
+                targetTier,
               }),
             });
 
@@ -512,17 +512,17 @@ export default function Subscription() {
 
               <button
                 onClick={() => {
-                  if (currentTier === "MIGISTUS" || currentTier === "Admin") return;
-                  handleUpgrade("elite");
+                  if (currentTier === "Guild" || currentTier === "Admin") return;
+                  handleUpgrade("guild");
                 }}
-                disabled={currentTier === "MIGISTUS" || currentTier === "Admin" || loading}
+                disabled={currentTier === "Guild" || currentTier === "Admin" || loading}
                 className={`w-full py-4 rounded-xl font-bold transition-all ${
-                  currentTier === "MIGISTUS" || currentTier === "Admin" || loading
+                  currentTier === "Guild" || currentTier === "Admin" || loading
                     ? "bg-zinc-700 text-zinc-500 cursor-not-allowed"
                     : "bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white transform hover:scale-105"
                 }`}
               >
-                {loading ? "Processing..." : currentTier === "MIGISTUS" || currentTier === "Admin" ? "Current Tier" : "Upgrade to MIGISTUS"}
+                {loading ? "Processing..." : currentTier === "Guild" || currentTier === "Admin" ? "Current Tier" : "Upgrade to Guild Member"}
               </button>
             </div>
           </div>

@@ -1,6 +1,8 @@
 // pages/api/pledges/index.ts
 import type { NextApiRequest, NextApiResponse } from "next";
 import { productStorage } from '@/utils/productStorageV2';
+import { getSessionFromRequest } from '@/lib/session';
+import { sql } from '@vercel/postgres';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -19,49 +21,78 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       if (userId) {
+        const session = await getSessionFromRequest(req);
+        if (!session || session.userId !== parseInt(userId as string)) {
+          return res.status(403).json({ error: 'Forbidden' });
+        }
         const pledges = await productStorage.getUserPledges(parseInt(userId as string));
         return res.status(200).json({ pledges });
       }
 
-      return res.status(200).json({ pledges: [] });
+      const result = await sql`
+        SELECT * FROM pledges ORDER BY id DESC
+      `;
+      return res.status(200).json({ pledges: result.rows });
     }
 
     if (req.method === 'POST') {
-      const { productId, userId, quantity } = req.body;
-
-      if (!productId || !userId) {
-        return res.status(400).json({ error: 'productId and userId are required' });
+      const session = await getSessionFromRequest(req);
+      if (!session) {
+        return res.status(401).json({ error: 'Unauthorized' });
       }
 
-      const pledge = await productStorage.createPledge({ productId, userId, quantity });
+      const { productId, quantity } = req.body;
+
+      if (!productId || !Number.isInteger(quantity) || quantity <= 0) {
+        return res.status(400).json({ error: 'Valid productId and quantity are required' });
+      }
+
+      const pledge = await productStorage.createPledge({
+        productId,
+        userId: session.userId,
+        quantity
+      });
       return res.status(201).json(pledge);
     }
 
     if (req.method === 'PUT') {
-      const { productId, userId, quantity } = req.body;
-
-      if (!productId || !userId || quantity === undefined) {
-        return res.status(400).json({ error: 'productId, userId, and quantity are required' });
+      const session = await getSessionFromRequest(req);
+      if (!session) {
+        return res.status(401).json({ error: 'Unauthorized' });
       }
 
-      const pledge = await productStorage.updatePledge(productId, userId, quantity);
+      const { productId, quantity } = req.body;
+
+      if (!productId || !Number.isInteger(quantity) || quantity <= 0) {
+        return res.status(400).json({ error: 'Valid productId and quantity are required' });
+      }
+
+      const pledge = await productStorage.updatePledge(productId, session.userId, quantity);
       return res.status(200).json(pledge);
     }
 
     if (req.method === 'DELETE') {
-      const { productId, userId } = req.body;
-
-      if (!productId || !userId) {
-        return res.status(400).json({ error: 'productId and userId are required' });
+      const session = await getSessionFromRequest(req);
+      if (!session) {
+        return res.status(401).json({ error: 'Unauthorized' });
       }
 
-      await productStorage.deletePledge(productId, userId);
+      const { productId } = req.body;
+
+      if (!productId) {
+        return res.status(400).json({ error: 'productId is required' });
+      }
+
+      await productStorage.deletePledge(productId, session.userId);
       return res.status(200).json({ message: 'Pledge deleted successfully' });
     }
 
     return res.status(405).json({ error: 'Method not allowed' });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Pledges API error:', error);
-    return res.status(500).json({ error: error.message || 'Internal server error', pledges: [] });
+    return res.status(500).json({
+      error: error instanceof Error ? error.message : 'Internal server error',
+      pledges: []
+    });
   }
 }

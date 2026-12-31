@@ -1,24 +1,28 @@
 import { NextApiRequest, NextApiResponse } from "next";
+import { safeSecretEqual } from "@/lib/security";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (req.method !== "POST") {
-    res.setHeader("Allow", ["POST"]);
+  if (req.method !== "POST" && req.method !== "GET") {
+    res.setHeader("Allow", ["GET", "POST"]);
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
 
   // Simple auth check - in production, use proper authentication
   const authToken = req.headers.authorization;
-  if (authToken !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!safeSecretEqual(authToken, `Bearer ${process.env.CRON_SECRET || ''}`)) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
   try {
     // Call the product lifecycle processing endpoint
-    const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL
+      || process.env.NEXTAUTH_URL
+      || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
     const response = await fetch(`${baseUrl}/api/product-lifecycle/process`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "x-cron-secret": process.env.CRON_SECRET || "",
       },
     });
 

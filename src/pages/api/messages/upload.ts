@@ -4,6 +4,8 @@ import { IncomingForm, File } from 'formidable';
 import fs from 'fs';
 import path from 'path';
 import { sql } from '@vercel/postgres';
+import { getSessionFromRequest } from '@/lib/session';
+import { validateAttachmentFile } from '@/lib/fileValidation';
 
 export const config = {
   api: {
@@ -72,10 +74,12 @@ export default async function handler(
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const userId = req.cookies.userId;
-  if (!userId) {
+  const session = await getSessionFromRequest(req);
+  if (!session) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
+
+  let uploadedFilePath: string | undefined;
 
   try {
     const { fields, files } = await parseForm(req);
@@ -92,7 +96,7 @@ export default async function handler(
       SELECT dm.id, dm.sender_id
       FROM direct_messages dm
       WHERE dm.id = ${messageId}
-      AND dm.sender_id = ${userId}
+      AND dm.sender_id = ${session.userId}
       LIMIT 1
     `;
 
@@ -103,13 +107,15 @@ export default async function handler(
     // Get file info
     const fileName = (file as any).originalFilename || 'unknown';
     const filePath = (file as any).filepath;
+    uploadedFilePath = filePath;
     const fileSize = (file as any).size;
     
     // Create public URL path
     const relativePath = path.relative(path.join(process.cwd(), 'public'), filePath);
     const fileUrl = '/' + relativePath.replace(/\\/g, '/');
     
-    const mimeType = getMimeType(fileName);
+    const validated = await validateAttachmentFile(filePath, fileName, (file as any).mimetype);
+    const mimeType = validated.mime;
     const fileType = getFileType(mimeType);
 
     // Store attachment in database
@@ -146,6 +152,9 @@ export default async function handler(
       }
     });
   } catch (error) {
+    if (uploadedFilePath && fs.existsSync(uploadedFilePath)) {
+      fs.unlinkSync(uploadedFilePath);
+    }
     console.error('Error uploading file:', error);
     res.status(500).json({ error: 'Failed to upload file' });
   }

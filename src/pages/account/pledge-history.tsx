@@ -98,7 +98,7 @@ export default function PledgeHistoryPage() {
             <div className="text-center py-12">
               <p className="text-gray-400 mb-4">No pledge history yet.</p>
               <Link
-                href="/products"
+                href="/community-drops"
                 className="inline-block bg-yellow-400 hover:bg-yellow-300 text-black font-bold px-6 py-3 rounded-lg transition-colors"
               >
                 Browse Products

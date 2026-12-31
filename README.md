@@ -1,40 +1,104 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/pages/api-reference/create-next-app).
+# MIGISTUS
 
-## Getting Started
+MIGISTUS is a community-powered commerce platform. Members vote products into a
+product lifecycle, pledge toward community drops, purchase through wallet-backed
+orders, and participate in profiles, social feeds, and direct messaging.
 
-First, run the development server:
+## Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- Next.js 16 Pages Router and React 19
+- TypeScript and Tailwind CSS
+- Vercel Postgres
+- Stripe for wallet deposits and subscriptions
+- Custom Node server with Socket.IO for local/persistent-node deployment
+- Nodemailer, Web Push, Vercel Blob, and Sentry
+
+## Core Flows
+
+- `voting` -> `coming-soon` -> `community-drops` -> `recently-completed`
+- Supplier application -> admin approval -> supplier account and products
+- Stripe wallet deposit -> idempotent webhook -> wallet ledger credit
+- Wallet order -> server-priced product lines -> atomic order and debit
+- Direct conversation -> permission-checked room -> real-time Socket.IO delivery
+
+## Roles
+
+- **Initiate**: standard member
+- **Guild**: paid member
+- **MIGISTUS**: premium member
+- **Supplier**: supplier portal access
+- **Admin**: Kingdom operations console
+
+Authorization is derived from the server session cookie. Browser storage is not
+an authentication authority.
+
+## Project Structure
+
+- `src/pages`: public, member, supplier, admin, and API routes
+- `src/components`: shared interface and domain components
+- `src/lib`: database, session, commerce, validation, email, and integrations
+- `src/hooks`: client-side data and realtime hooks
+- `src/utils`: lifecycle and legacy support utilities
+- `db/schema.sql`: baseline schema for a new database
+- `db/migrations`: ordered, tracked schema additions
+- `tests`: focused regression tests
+
+## Local Development
+
+1. Install dependencies:
+
+   ```powershell
+   npm install
+   ```
+
+2. Configure `.env.local`. The required names depend on enabled features:
+
+   - `POSTGRES_URL`
+   - `STRIPE_SECRET_KEY`
+   - `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`
+   - `STRIPE_WEBHOOK_SECRET`
+   - `STRIPE_GUILD_PRICE_ID`
+   - `STRIPE_MIGISTUS_PRICE_ID`
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`
+   - `NEXT_PUBLIC_APP_URL`
+   - `NEXT_PUBLIC_SENTRY_DSN`
+   - `CRON_SECRET`
+
+3. Apply schema and ordered migrations:
+
+   ```powershell
+   npm run db:migrate
+   ```
+
+4. Optionally import legacy JSON data:
+
+   ```powershell
+   npm run db:migrate:data
+   ```
+
+5. Start the custom Next.js/Socket.IO server:
+
+   ```powershell
+   npm run dev
+   ```
+
+The application is available at `http://localhost:3000`.
+
+## Validation
+
+```powershell
+npm test
+npm run build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Operational Notes
 
-You can start editing the page by modifying `pages/index.tsx`. The page auto-updates as you edit the file.
-
-[API routes](https://nextjs.org/docs/pages/building-your-application/routing/api-routes) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.ts`.
-
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/pages/building-your-application/routing/api-routes) instead of React pages.
-
-This project uses [`next/font`](https://nextjs.org/docs/pages/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn-pages-router) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/pages/building-your-application/deploying) for more details.
+- Wallet orders are the currently supported direct product checkout method.
+  Unsupported client card submissions are rejected rather than recorded as paid.
+- Stripe wallet deposits are credited by the verified webhook and are idempotent.
+- Product lifecycle transitions are persisted by the server lifecycle processor.
+- Direct messages use the `conversations` + `direct_messages` model.
+- The custom Node server is required for Socket.IO. Serverless-only deployments
+  should use the SSE implementation or an external realtime provider.
+- `npm run db:migrate` is safe to rerun; applied migration files are recorded in
+  `schema_migrations`.

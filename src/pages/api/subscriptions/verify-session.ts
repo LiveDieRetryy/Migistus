@@ -1,10 +1,10 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import Stripe from 'stripe';
 import { db } from '@/lib/db';
-import { getSessionToken } from '@/lib/session';
+import { getSessionFromRequest, getSessionToken } from '@/lib/session';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || '', {
-  apiVersion: '2025-12-15.clover',
+  apiVersion: '2026-02-25.clover',
 });
 
 export default async function handler(
@@ -17,6 +17,11 @@ export default async function handler(
   }
 
   try {
+    const authSession = await getSessionFromRequest(req);
+    if (!authSession) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
     const { sessionId } = req.body;
 
     if (!sessionId) {
@@ -33,14 +38,22 @@ export default async function handler(
     }
 
     const userId = parseInt(session.metadata?.userId || '0');
-    const tier = session.metadata?.tier; // 'guild' or 'elite'
+    const tier = session.metadata?.tier; // 'guild' only
 
     if (!userId || !tier) {
       return res.status(400).json({ error: 'Invalid session metadata' });
     }
 
+    if (userId !== authSession.userId) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    if (session.status !== 'complete') {
+      return res.status(400).json({ error: 'Checkout session is not complete' });
+    }
+
     // Map tier to user tier
-    const userTier = tier === 'elite' ? 'MIGISTUS' : tier === 'guild' ? 'Guild' : 'Initiate';
+    const userTier = tier === 'guild' ? 'Guild' : 'Initiate';
 
     // Get subscription ID
     const sessionSubscription = session.subscription as Stripe.Subscription;
@@ -54,12 +67,18 @@ export default async function handler(
     if (subscriptionId) {
       subscription = await stripe.subscriptions.retrieve(subscriptionId);
       
-      if ((subscription as any).current_period_end) {
-        currentPeriodEnd = new Date((subscription as any).current_period_end * 1000).toISOString();
+      const periodEnd = (subscription as Stripe.Subscription & {
+        current_period_end?: number;
+      }).current_period_end;
+      if (periodEnd) {
+        currentPeriodEnd = new Date(periodEnd * 1000).toISOString();
       }
     }
     
     const subscriptionStatus = subscription?.status || 'active';
+    if (subscriptionStatus !== 'active' && subscriptionStatus !== 'trialing') {
+      return res.status(400).json({ error: 'Subscription is not active' });
+    }
 
     // Update user's tier and subscription info
     const updates = {

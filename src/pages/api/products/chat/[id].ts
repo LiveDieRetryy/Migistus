@@ -8,6 +8,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   
   return res.status(410).json({ 
     error: 'This endpoint has been deprecated',
-    message: 'Product chat has been migrated to the conversations API. Please use /api/conversations endpoints instead.'
+    message: 'Use /api/chat/[productId] for product chat.'
   });
 }

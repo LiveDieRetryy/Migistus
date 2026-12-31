@@ -1,7 +1,12 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
+import { requireAdmin } from '@/lib/session';
+import { sanitizeAdminUser } from '@/lib/userSanitizer';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const session = await requireAdmin(req, res);
+  if (!session) return;
+
   const { userId } = req.query;
 
   if (req.method === 'GET') {
@@ -14,11 +19,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           return res.status(404).json({ error: 'User not found' });
         }
         
-        res.status(200).json(user);
+        res.status(200).json(sanitizeAdminUser(user));
       } else {
         // Get all users
         const users = await db.getAllUsers();
-        res.status(200).json({ users });
+        res.status(200).json({ users: users.map((user: Record<string, unknown>) => sanitizeAdminUser(user)) });
       }
     } catch (error) {
       console.error('Error fetching users:', error);
@@ -33,12 +38,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(404).json({ error: 'User not found' });
       }
       
-      const updatedUser = await db.updateUser(parseInt(userId as string), {
-        ...req.body,
-        updatedAt: new Date().toISOString()
-      });
+      const allowedUpdates: Record<string, unknown> = {};
+      const fields = ['username', 'email', 'tier', 'firstName', 'lastName', 'banned', 'mutedUntil', 'isActive', 'emailVerified', 'wallet', 'guildCoins'];
+      for (const field of fields) {
+        if (req.body[field] !== undefined) allowedUpdates[field] = req.body[field];
+      }
+
+      const updatedUser = await db.updateUser(parseInt(userId as string), allowedUpdates);
       
-      res.status(200).json({ success: true, user: updatedUser });
+      res.status(200).json({ success: true, user: sanitizeAdminUser(updatedUser) });
     } catch (error) {
       console.error('Error updating user:', error);
       res.status(500).json({ error: 'Failed to update user' });
@@ -68,7 +76,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         updatedAt: new Date().toISOString()
       });
       
-      res.status(201).json({ success: true, user: newUser });
+      res.status(201).json({ success: true, user: sanitizeAdminUser(newUser) });
     } catch (error) {
       console.error('Error creating user:', error);
       res.status(500).json({ error: 'Failed to create user' });

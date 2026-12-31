@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import ProductLifecycleAdmin from "@/components/admin/ProductLifecycleAdmin";
+import BetaSettingsPanel from "@/components/admin/BetaSettingsPanel";
 import { activityTracker } from "@/utils/activityTracker";
 
 export default function AdminDashboard() {
@@ -10,13 +11,38 @@ export default function AdminDashboard() {
   const router = useRouter();
 
   useEffect(() => {
-    // Check if user is admin
-    const adminStatus = localStorage.getItem("isAdmin");
-    if (adminStatus !== "true") {
-      router.push("/admin-login");
-      return;
-    }
-    setIsAdmin(true);
+    const validateAdmin = async () => {
+      const sessionResponse = await fetch('/api/auth/socket-session', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (!sessionResponse.ok) {
+        localStorage.removeItem("isAdmin");
+        router.push("/admin-login");
+        return;
+      }
+
+      const session = await sessionResponse.json();
+      const userResponse = await fetch(`/api/users/${session.userId}`, {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (!userResponse.ok) {
+        router.push("/admin-login");
+        return;
+      }
+
+      const user = await userResponse.json();
+      if (user.tier !== 'Admin') {
+        localStorage.removeItem("isAdmin");
+        router.push("/admin-login");
+        return;
+      }
+
+      setIsAdmin(true);
+    };
+
+    validateAdmin();
 
     // Track admin dashboard access
     activityTracker.trackAdminAction("admin_dashboard_access", {
@@ -72,7 +98,7 @@ export default function AdminDashboard() {
               </div>
               <div className="flex items-center gap-4">
                 <button
-                  onClick={() => router.push("/kingdom-moderation")}
+                  onClick={() => router.push("/kingdom/reports")}
                   className="px-4 py-2 bg-yellow-500 hover:bg-yellow-600 text-black rounded-lg font-medium transition-colors flex items-center space-x-2"
                 >
                   <span>🛡️</span>
@@ -142,9 +168,17 @@ export default function AdminDashboard() {
           )}
           
           {activeTab === "settings" && (
-            <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">Platform Settings</h3>
-              <p className="text-gray-600">Platform settings coming soon...</p>
+            <div className="space-y-6">
+              <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
+                <h2 className="text-xl font-semibold text-gray-900 mb-6">Platform Settings</h2>
+
+                <div className="space-y-6">
+                  <div>
+                    <h3 className="text-lg font-medium text-gray-900 mb-4">Beta Access Control</h3>
+                    <BetaSettingsPanel />
+                  </div>
+                </div>
+              </div>
             </div>
           )}
         </div>

@@ -1,5 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { productStorage } from '@/utils/productStorageV2';
+import { requireAdmin } from '@/lib/session';
+import { sanitizeRichText } from '@/lib/htmlSanitizer';
 
 interface Product {
   id: number;
@@ -92,6 +94,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // Enhance product with additional data
       const enhancedProduct = {
         ...product,
+        description: sanitizeRichText(product.description),
+        fullDescription: product.fullDescription
+          ? sanitizeRichText(product.fullDescription)
+          : product.fullDescription,
         slug: product.slug || generateSlug(product.name),
         // Add default values for missing fields
         images: product.images || (product.image ? [product.image] : ['/images/placeholder.png']),
@@ -128,6 +134,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
   } else if (req.method === 'DELETE') {
     try {
+      const session = await requireAdmin(req, res);
+      if (!session) return;
+
       const { slug } = req.query;
 
       if (!slug || typeof slug !== 'string') {

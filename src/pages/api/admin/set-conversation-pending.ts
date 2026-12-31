@@ -10,7 +10,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   try {
     const session = await getSessionFromRequest(req);
-    if (!session || (session.userId !== 1 && session.tier !== 'Admin')) {
+    if (!session || session.tier !== 'Admin') {
       return res.status(403).json({ error: 'Admin access required' });
     }
 

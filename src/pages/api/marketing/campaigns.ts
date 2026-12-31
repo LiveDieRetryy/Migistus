@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from "@/lib/db";
+import { requireAdmin } from "@/lib/session";
 
 // Mock email sending function (replace with actual email service like SendGrid, Mailgun, etc.)
 async function sendEmail(to: string, subject: string, htmlContent: string, textContent: string) {
@@ -15,6 +16,9 @@ async function sendEmail(to: string, subject: string, htmlContent: string, textC
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const session = await requireAdmin(req, res);
+  if (!session) return;
+
   if (req.method === "GET") {
     try {
       const campaigns = await db.getEmailCampaigns();

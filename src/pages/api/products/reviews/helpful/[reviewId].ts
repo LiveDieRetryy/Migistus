@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
+import { getSessionFromRequest } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const { reviewId } = req.query;
@@ -10,10 +11,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   if (req.method === 'POST') {
-    const { helpful } = req.body; // true for helpful, false for not helpful
+    const session = await getSessionFromRequest(req);
+    if (!session) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { helpful } = req.body;
+    if (typeof helpful !== 'boolean') {
+      return res.status(400).json({ error: 'helpful must be a boolean' });
+    }
 
     try {
-      const updatedReview = await db.updateReviewHelpful(numericReviewId, helpful);
+      const updatedReview = await db.updateReviewHelpful(
+        numericReviewId,
+        session.userId,
+        helpful
+      );
       
       if (!updatedReview) {
         return res.status(404).json({ error: 'Review not found' });

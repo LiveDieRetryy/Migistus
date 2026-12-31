@@ -1,5 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { productStorage } from '@/utils/productStorageV2';
+import { requireAdmin } from '@/lib/session';
+import { sanitizeRichText } from '@/lib/htmlSanitizer';
 
 // Function to generate slug from product name
 function generateSlug(name: string): string {
@@ -37,6 +39,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // Ensure consistent data structure
       const normalizedProduct = {
       ...product,
+      description: sanitizeRichText(product.description),
+      fullDescription: product.fullDescription
+        ? sanitizeRichText(product.fullDescription)
+        : product.fullDescription,
       // Backward compatibility mappings
       imageUrl: product.image || product.imageUrl,
       pledgeCount: product.pledges || product.pledgeCount || 0,
@@ -78,6 +84,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.status(200).json(normalizedProduct);
 
   } else if (req.method === 'PUT') {
+    const session = await requireAdmin(req, res);
+    if (!session) return;
+
     // Update product
     const updatedProduct = req.body;
     const numericId = parseInt(id, 10);
@@ -112,6 +121,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.status(200).json({ success: true, product: updated });
 
   } else if (req.method === 'DELETE') {
+    const session = await requireAdmin(req, res);
+    if (!session) return;
+
     // Delete product
     const numericId = parseInt(id, 10);
     

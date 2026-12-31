@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
+import { requireAdmin } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -13,6 +14,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json({ testimonials });
 
     } else if (req.method === 'POST') {
+      const session = await requireAdmin(req, res);
+      if (!session) return;
+
       const { supplierId, customerName, customerCompany, rating, testimonialText, isFeatured, isApproved } = req.body;
 
       if (!supplierId || !customerName || !rating || !testimonialText) {
@@ -32,6 +36,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(201).json(newTestimonial);
 
     } else if (req.method === 'DELETE') {
+      const session = await requireAdmin(req, res);
+      if (!session) return;
+
       const { id } = req.body;
 
       if (!id) {

@@ -4,7 +4,6 @@ import Link from "next/link";
 
 export default function SupplierForgotPasswordPage() {
   const [email, setEmail] = useState("");
-  const [supplierCode, setSupplierCode] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -15,8 +14,14 @@ export default function SupplierForgotPasswordPage() {
     setLoading(true);
 
     try {
-      // In a real app, this would send a password reset email
-      await new Promise(resolve => setTimeout(resolve, 1000)); // Simulate API call
+      const response = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      if (!response.ok) {
+        throw new Error('Reset request failed');
+      }
       setSuccess(true);
     } catch (error) {
       setError("Failed to send reset email. Please try again.");
@@ -38,7 +43,7 @@ export default function SupplierForgotPasswordPage() {
                 <span className="text-white font-bold text-2xl">📧</span>
               </div>              <h1 className="text-2xl font-bold text-green-400 mb-4">Need Login Help?</h1>
               <p className="text-gray-300 mb-6">
-                If you have your email and supplier code, you can login directly. No password is required - your supplier code serves as your authentication.
+                If an account exists for that email, a password reset link has been sent.
               </p>
               <div className="space-y-3">
                 <Link 
@@ -72,7 +77,7 @@ export default function SupplierForgotPasswordPage() {
             <h1 className="text-4xl font-bold bg-gradient-to-r from-yellow-400 to-yellow-300 bg-clip-text text-transparent mb-2">
               Login Help
             </h1>
-            <p className="text-gray-400">No password required - just email and supplier code</p>
+            <p className="text-gray-400">Request a secure password reset link</p>
           </div>
 
           {/* Info Form */}
@@ -84,9 +89,7 @@ export default function SupplierForgotPasswordPage() {
             
             <div className="bg-blue-500/20 border border-blue-500/30 text-blue-300 p-4 rounded-lg mb-6">
               <p className="text-sm">
-                <strong>No password needed!</strong> To login, you only need:
-                <br />• Your registered email address
-                <br />• Your unique supplier code (e.g., SUP-COMP1234)
+                Enter your registered email address. For security, the response is the same whether or not the account exists.
               </p>
             </div>
 
@@ -111,22 +114,6 @@ export default function SupplierForgotPasswordPage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Supplier Code
-                </label>
-                <input
-                  type="text"
-                  value={supplierCode}
-                  onChange={(e) => setSupplierCode(e.target.value)}
-                  required
-                  className="w-full px-3 py-2 bg-zinc-800 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all"
-                  placeholder="SUP-XXXX"
-                />
-                <p className="text-xs text-gray-400 mt-1">
-                  Enter your unique supplier code for verification
-                </p>
-              </div>
             </div>
 
             <button
@@ -134,7 +121,7 @@ export default function SupplierForgotPasswordPage() {
               disabled={loading}
               className="w-full mt-6 bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-400 hover:to-yellow-500 disabled:from-gray-600 disabled:to-gray-700 text-black font-bold py-3 rounded-lg transition-all transform hover:scale-105 disabled:scale-100 disabled:cursor-not-allowed"
             >
-              {loading ? "Checking..." : "Verify My Information"}
+              {loading ? "Sending..." : "Send Reset Link"}
             </button>
           </form>
 

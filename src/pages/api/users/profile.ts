@@ -48,30 +48,50 @@ export default async function handler(
 
   if (req.method === 'PUT') {
     try {
-      const { bio, avatar, banner, badges, titles, links, isInvisible, avatarEffect, profileEffect } = req.body;
+      console.log('📝 PUT /api/users/profile - Request body:', JSON.stringify(req.body, null, 2));
+
+      const { bio, badges, titles, links, isInvisible, avatarEffect, profileEffect, displayNameFont, displayNameEffect, displayNameColor, displayNameColorSecondary } = req.body;
+
+      // First check if profile exists, create if it doesn't
+      let existingProfile = await db.getUserProfile(userId);
+      if (!existingProfile) {
+        console.log('📋 Creating new profile for user', userId);
+        await db.createUserProfile(userId, {});
+        existingProfile = await db.getUserProfile(userId);
+      }
+
+      console.log('📊 Updating profile with:', { bio, avatarEffect, profileEffect, displayNameFont, displayNameEffect, displayNameColor, displayNameColorSecondary });
 
       const profile = await db.updateUserProfile(userId, {
         bio,
-        avatar,
-        banner,
         badges,
         titles,
         links,
         isInvisible,
         avatarEffect,
-        profileEffect
+        profileEffect,
+        displayNameFont,
+        displayNameEffect,
+        displayNameColor,
+        displayNameColorSecondary
       });
+
+      console.log('✅ Profile updated successfully:', profile ? 'Success' : 'No profile returned');
+
+      if (!profile) {
+        console.error('⚠️ Profile update returned null');
+        return res.status(500).json({ error: 'Profile update returned no data' });
+      }
 
       // Clear users list cache so changes appear immediately
       const { appCache } = require('@/lib/cache');
-      appCache.delete('users:all');
+      appCache.invalidatePattern('users:all');
 
       // Emit socket event if avatar or effects were updated
       if (global.io) {
-        if (avatar) {
+        if (avatarEffect) {
           global.io.emit('user-avatar-updated', { 
             userId, 
-            avatar,
             avatarEffect,
             timestamp: Date.now()
           });
@@ -80,8 +100,6 @@ export default async function handler(
         // Emit profile updated event for full profile refresh
         global.io.emit('user-profile-updated', {
           userId,
-          avatar,
-          banner,
           bio,
           avatarEffect,
           profileEffect,
@@ -89,10 +107,11 @@ export default async function handler(
         });
       }
 
-      return res.status(200).json({ profile });
+      return res.status(200).json({ success: true, profile });
     } catch (error) {
-      console.error('Error updating profile:', error);
-      return res.status(500).json({ error: 'Failed to update profile' });
+      console.error('❌ Error updating profile:', error);
+      console.error('❌ Error stack:', error instanceof Error ? error.stack : 'No stack trace');
+      return res.status(500).json({ error: 'Failed to update profile', details: error instanceof Error ? error.message : String(error) });
     }
   }
 

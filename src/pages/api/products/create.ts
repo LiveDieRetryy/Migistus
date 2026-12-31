@@ -1,5 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { productStorage } from '@/utils/productStorageV2';
+import { db } from '@/lib/db';
+import { requireAuth } from '@/lib/session';
+import { sanitizeRichText } from '@/lib/htmlSanitizer';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -8,11 +11,27 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
+    const session = await requireAuth(req, res);
+    if (!session) return;
+
     const productData = req.body;
+
+    if (session.tier !== 'Admin') {
+      const profile = await db.getSupplierProfileByUserId(session.userId);
+      if (!profile || String(profile.id) !== String(productData.supplierId)) {
+        return res.status(403).json({ error: 'Forbidden' });
+      }
+      productData.supplierId = profile.user_id;
+    }
     
     // Validate required fields
     if (!productData.name || !productData.description) {
       return res.status(400).json({ error: 'Missing required fields: name and description' });
+    }
+
+    productData.description = sanitizeRichText(productData.description);
+    if (productData.fullDescription !== undefined) {
+      productData.fullDescription = sanitizeRichText(productData.fullDescription);
     }
 
     // Create slug from name

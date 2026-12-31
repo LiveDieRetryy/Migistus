@@ -98,19 +98,12 @@ export default function KingdomAnalytics() {
   const [metricsWindow, setMetricsWindow] = useState(60000); // 1 minute
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isAdmin = localStorage.getItem("isAdmin") === "true";
-      if (!isAdmin) {
-        router.replace("/admin-login");
-      } else {
-        setLoading(false);
-        loadAnalyticsData();
-        if (activeTab === 'system') {
-          loadSystemMetrics();
-        } else if (activeTab === 'frontend') {
-          loadFrontendAnalytics();
-        }
-      }
+    setLoading(false);
+    loadAnalyticsData();
+    if (activeTab === 'system') {
+      loadSystemMetrics();
+    } else if (activeTab === 'frontend') {
+      loadFrontendAnalytics();
     }
   }, [router, timeRange, activeTab, metricsWindow]);
 

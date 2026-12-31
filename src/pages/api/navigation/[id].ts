@@ -1,5 +1,5 @@
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getSessionFromRequest } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 import { cmsStorage } from '@/utils/cmsStorage';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -23,10 +23,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     } else if (req.method === 'PATCH') {
       // Update navigation menu
-      const session = await getSessionFromRequest(req);
-      if (!session) {
-        return res.status(401).json({ error: 'Unauthorized' });
-      }
+      const session = await requireAdmin(req, res);
+      if (!session) return;
 
       const menu = await cmsStorage.getNavigationMenu(menuId);
 
@@ -60,10 +58,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     } else if (req.method === 'DELETE') {
       // Delete navigation menu
-      const session = await getSessionFromRequest(req);
-      if (!session) {
-        return res.status(401).json({ error: 'Unauthorized' });
-      }
+      const session = await requireAdmin(req, res);
+      if (!session) return;
 
       const menu = await cmsStorage.getNavigationMenu(menuId);
 

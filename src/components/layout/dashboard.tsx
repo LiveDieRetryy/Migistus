@@ -17,7 +17,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         </h1>
         <nav className="space-y-3 text-sm">
           <Link
-            href="/live"
+            href="/live-drops"
             className="block px-2 py-1 rounded hover:bg-yellow-500 hover:text-black transition"
           >
             🗡 Live Drops

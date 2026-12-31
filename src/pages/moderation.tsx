@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
+import { useAuth } from '@/context/AuthContext';
 import { 
   Shield, 
   Flag, 
@@ -68,6 +69,7 @@ interface Stats {
 
 export default function KingdomModeration() {
   const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
   const [isAdmin, setIsAdmin] = useState(false);
   const [activeTab, setActiveTab] = useState<'reports' | 'logs' | 'users' | 'stats'>('reports');
   const [reports, setReports] = useState<ChatReport[]>([]);
@@ -89,18 +91,16 @@ export default function KingdomModeration() {
   const [expandedReportId, setExpandedReportId] = useState<number | null>(null);
 
   useEffect(() => {
-    // Check admin status
-    const adminStatus = localStorage.getItem('isAdmin');
-    if (adminStatus !== 'true') {
-      router.push('/admin-login');
+    if (authLoading) return;
+    if (user?.tier !== 'Admin') {
+      router.replace('/admin-login');
       return;
     }
+
     setIsAdmin(true);
-    
-    // Load initial data
     loadReports();
     loadLogs();
-  }, [router]);
+  }, [authLoading, router, user?.tier]);
 
   const loadReports = async () => {
     try {

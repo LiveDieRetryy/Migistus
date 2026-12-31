@@ -32,34 +32,6 @@ export function useSocket(options: UseSocketOptions = {}) {
     error: null
   });
 
-  // Get user ID from localStorage
-  const getUserId = useCallback(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      // Try currentUserId first (used by login/register)
-      const currentUserId = localStorage.getItem('currentUserId');
-      if (currentUserId) {
-        return parseInt(currentUserId);
-      }
-      
-      // Fallback to userId
-      const userId = localStorage.getItem('userId');
-      if (userId) {
-        return parseInt(userId);
-      }
-      
-      // Fallback to userSession
-      const userSession = localStorage.getItem('userSession');
-      if (userSession) {
-        const session = JSON.parse(userSession);
-        return session.userId || session.id;
-      }
-    } catch (error) {
-      console.error('[useSocket] Error getting user ID:', error);
-    }
-    return null;
-  }, []);
-
   // Connect to Socket.IO server
   const connect = useCallback(() => {
     if (socketRef.current?.connected) {
@@ -69,7 +41,6 @@ export function useSocket(options: UseSocketOptions = {}) {
 
     setState(prev => ({ ...prev, connecting: true, error: null }));
 
-    const userId = getUserId();
     const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL || window.location.origin;
 
     console.log('[useSocket] Connecting to:', socketUrl);
@@ -79,9 +50,7 @@ export function useSocket(options: UseSocketOptions = {}) {
       transports: ['websocket', 'polling'],
       reconnectionAttempts,
       reconnectionDelay,
-      auth: {
-        userId: userId
-      }
+      withCredentials: true
     });
 
     // Connection events
@@ -132,7 +101,7 @@ export function useSocket(options: UseSocketOptions = {}) {
       clearInterval(pingInterval);
       socket.disconnect();
     };
-  }, [getUserId, reconnectionAttempts, reconnectionDelay]);
+  }, [reconnectionAttempts, reconnectionDelay]);
 
   // Disconnect from Socket.IO server
   const disconnect = useCallback(() => {

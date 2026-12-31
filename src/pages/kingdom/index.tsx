@@ -67,28 +67,18 @@ export default function KingsDomainPage() {
   const router = useRouter();
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isAdmin = localStorage.getItem("isAdmin") === "true";
-      if (!isAdmin) {
-        router.replace("/admin-login");
-      } else {
-        setLoading(false);
-        loadDashboardData();
-        
-        // Load beta mode state - default to true if not set
-        const betaModeValue = localStorage.getItem("betaModeEnabled");
-        const betaMode = betaModeValue === null ? true : betaModeValue === "true";
-        setBetaModeEnabled(betaMode);
-        // Set default value if not exists
-        if (betaModeValue === null) {
-          localStorage.setItem("betaModeEnabled", "true");
-        }
-        
-        // Set up auto-refresh every 30 seconds
-        const interval = setInterval(loadDashboardData, 30000);
-        return () => clearInterval(interval);
-      }
+    setLoading(false);
+    loadDashboardData();
+
+    const betaModeValue = localStorage.getItem("betaModeEnabled");
+    const betaMode = betaModeValue === null ? true : betaModeValue === "true";
+    setBetaModeEnabled(betaMode);
+    if (betaModeValue === null) {
+      localStorage.setItem("betaModeEnabled", "true");
     }
+
+    const interval = setInterval(loadDashboardData, 30000);
+    return () => clearInterval(interval);
   }, [router]);
 
   const loadDashboardData = async () => {
@@ -516,26 +506,6 @@ export default function KingsDomainPage() {
             </div>
           </Link>
 
-          {/* Content Management */}
-          <Link
-            href="/kingdom/content"
-            className="group bg-indigo-600 hover:bg-indigo-700 rounded-2xl p-6 transition-all duration-300 transform hover:scale-105 hover:shadow-2xl border-2 border-gray-700 hover:border-indigo-500"
-          >
-            <div className="text-center">
-              <div className="text-5xl mb-3">📝</div>
-              <h3 className="text-xl font-black text-white mb-2">Content Management</h3>
-              <p className="text-gray-200 text-sm mb-4 font-semibold">Manage staff picks, featured content, announcements</p>
-              <div className="space-y-1.5">
-                <div className="text-xs text-gray-200 bg-black/20 rounded-lg px-3 py-1.5 font-bold">
-                  {stats.products.staffPicks} Staff Picks
-                </div>
-                <div className="text-xs text-gray-200 bg-black/20 rounded-lg px-3 py-1.5 font-bold">
-                  Content Control
-                </div>
-              </div>
-            </div>
-          </Link>
-
           {/* Analytics Dashboard */}
           <Link
             href="/kingdom/analytics"
@@ -717,17 +687,6 @@ export default function KingsDomainPage() {
                 <div className="flex-1">
                   <div className="text-white font-black">Analytics</div>
                   <div className="text-gray-400 text-xs font-semibold">Performance insights</div>
-                </div>
-                <span className="text-yellow-400 opacity-0 group-hover:opacity-100 transition-opacity">→</span>
-              </Link>
-              
-              <Link href="/kingdom/content" className="group flex items-center gap-4 p-4 bg-zinc-700/30 hover:bg-zinc-700/50 rounded-xl border-2 border-zinc-600 hover:border-purple-500/40 transition-all duration-300 hover:scale-105">
-                <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                  <span className="text-2xl">🎨</span>
-                </div>
-                <div className="flex-1">
-                  <div className="text-white font-black">Content</div>
-                  <div className="text-gray-400 text-xs font-semibold">Manage site content</div>
                 </div>
                 <span className="text-yellow-400 opacity-0 group-hover:opacity-100 transition-opacity">→</span>
               </Link>

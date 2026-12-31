@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from "@/lib/db";
+import { requireAdmin } from "@/lib/session";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -14,6 +15,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       
       return res.status(200).json(rewards);
     } else if (req.method === "POST" || req.method === "PUT") {
+      const session = await requireAdmin(req, res);
+      if (!session) return;
+
       const rewards = req.body;
       const updatedRewards = await db.updateTierRewards(rewards);
       return res.status(200).json({ success: true, rewards: updatedRewards });

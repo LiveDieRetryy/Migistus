@@ -5,7 +5,7 @@ import { useRouter } from "next/router";
 
 export default function SupplierLoginPage() {  const [form, setForm] = useState({ 
     email: "", 
-    supplierCode: ""
+    password: ""
   });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -30,28 +30,10 @@ export default function SupplierLoginPage() {  const [form, setForm] = useState(
       if (res.ok) {
         const data = await res.json();
         if (typeof window !== "undefined") {
-          // Store session for persistence
-          const userSession = {
-            user: {
-              id: data.supplier.id,
-              username: data.supplier.name || data.supplier.email?.split('@')[0] || 'supplier',
-              email: form.email,
-              sessionId: data.session?.sessionId || data.sessionId || '',
-              tier: 'Supplier'
-            },
-            sessionId: data.session?.sessionId || data.sessionId || ''
-          };
-          localStorage.setItem("userSession", JSON.stringify(userSession));
-          
-          // Store supplier-specific flags
-          localStorage.setItem("isSupplier", "true");
-          localStorage.setItem("isSignedIn", "true");
           localStorage.setItem("supplierId", String(data.supplier.id));
           localStorage.setItem("supplierName", data.supplier.name);
-          localStorage.removeItem("isAdmin");
-          localStorage.removeItem("userId");
         }
-        router.push("/supplier-dashboard");
+        window.location.href = "/supplier-dashboard";
       } else {
         const data = await res.json();
         setError(data.error || "Login failed. Please check your credentials.");
@@ -85,7 +67,7 @@ export default function SupplierLoginPage() {  const [form, setForm] = useState(
           >            <h2 className="text-2xl font-bold text-yellow-400 mb-4 text-center">Sign In</h2>
             
             <div className="bg-blue-500/20 border border-blue-500/30 text-blue-300 p-3 rounded-lg mb-6 text-sm">
-              <strong>No password required!</strong> Login with just your email and supplier code.
+              Use the password sent to your registered email address.
             </div>
             
             {error && (
@@ -111,19 +93,19 @@ export default function SupplierLoginPage() {  const [form, setForm] = useState(
 
               <div>
                 <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Supplier Code
+                  Password
                 </label>
                 <input
-                  name="supplierCode"
-                  type="text"
-                  value={form.supplierCode}
+                  name="password"
+                  type="password"
+                  value={form.password}
                   onChange={handleChange}
                   required
                   className="w-full px-3 py-2 bg-zinc-800 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all"
-                  placeholder="SUP-XXXX"
+                  placeholder="Enter your password"
                 />
                 <p className="text-xs text-gray-400 mt-1">
-                  Enter the unique supplier code provided by MIGISTUS
+                  Use the temporary password sent by MIGISTUS, then change it in settings.
                 </p>
               </div>
             </div>

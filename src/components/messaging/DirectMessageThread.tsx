@@ -207,9 +207,14 @@ export default function DirectMessageThread({
 
       if (response.ok) {
         const data = await response.json();
+        if (data.message) {
+          setMessages(prev => {
+            const messageId = data.message.id?.toString();
+            if (prev.some(message => message.id?.toString() === messageId)) return prev;
+            return [...prev, data.message];
+          });
+        }
         
-        // Don't add message immediately - let Socket.IO broadcast it to everyone including sender
-        // This prevents duplicate messages
         setNewMessage('');
         setReplyingTo(null); // Clear reply state
         clearFileSelection();

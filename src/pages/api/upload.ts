@@ -4,6 +4,8 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import crypto from 'crypto';
 import ImageRegistry from '@/utils/imageRegistry';
+import { requireAuth } from '@/lib/session';
+import { isAllowedImageMime, normalizeImageFile } from '@/lib/fileValidation';
 
 // Create unique filename with hash to prevent conflicts
 const generateUniqueFilename = (originalName: string): string => {
@@ -39,7 +41,7 @@ const upload = multer({
   },
   fileFilter: (req, file, cb) => {
     // Accept only image files
-    if (file.mimetype.startsWith('image/')) {
+    if (isAllowedImageMime(file.mimetype)) {
       cb(null, true);
     } else {
       cb(new Error('Only image files are allowed'));
@@ -62,6 +64,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
+    const session = await requireAuth(req, res);
+    if (!session) return;
+
     // Use multer middleware
     await new Promise<void>((resolve, reject) => {
       uploadMiddleware(req as any, res as any, (err) => {
@@ -78,6 +83,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!file) {
       return res.status(400).json({ error: 'No file uploaded' });
     }
+
+    const normalized = await normalizeImageFile(file.path, file.mimetype);
+    file.filename = `${path.parse(file.filename).name}.${normalized.extension}`;
+    file.path = path.join(path.dirname(file.path), file.filename);
 
     // Return the relative path to the uploaded file
     const filePath = `/images/uploads/${file.filename}`;
@@ -106,10 +115,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
 
   } catch (error) {
+    const uploadedFile = (req as any).file;
+    if (uploadedFile?.path) {
+      await fs.unlink(uploadedFile.path).catch(() => undefined);
+    }
+
     console.error('❌ Upload error:', error);
     
     if (error instanceof Error) {
-      if (error.message === 'Only image files are allowed') {
+      if (error.message.includes('Only image files')
+        || error.message.includes('Unsupported image type')
+        || error.message.includes('File contents do not match')) {
         return res.status(400).json({ error: error.message });
       }
       if (error.message.includes('File too large')) {

@@ -14,6 +14,7 @@ export interface ProductWithStage {
 }
 
 export interface LifecycleConfig {
+  votingToComingSoonThreshold: number; // weighted vote target before weekly review
   votingDuration: number;              // 7 days in voting
   votingEndDay: number;                // 5 = Friday (voting ends on Friday)
   comingSoonDuration: number;          // 7 days in coming soon
@@ -24,6 +25,7 @@ export interface LifecycleConfig {
 
 // Default lifecycle configuration
 export const DEFAULT_LIFECYCLE_CONFIG: LifecycleConfig = {
+  votingToComingSoonThreshold: 50,
   votingDuration: 7,
   votingEndDay: 5,                   // Friday - voting ends on Friday
   comingSoonDuration: 7,
@@ -215,18 +217,21 @@ export const getNextFriday = (fromDate: Date = new Date()): Date => {
  */
 export const shouldAutoTransition = (
   product: ProductWithStage,
-  config: LifecycleConfig = DEFAULT_LIFECYCLE_CONFIG
+  config: LifecycleConfig = DEFAULT_LIFECYCLE_CONFIG,
+  now: Date = new Date()
 ): boolean => {
   if (!config.autoPromotionEnabled) return false;
   
   const currentStage = product.stage || "voting";
   const daysInStage = getDaysInStage(product.stageEnteredAt);
-  const now = new Date();
 
   switch (currentStage) {
     case "voting":
-      // Transition after 7 days on Friday (no vote threshold)
-      return daysInStage >= config.votingDuration && isFriday(now);
+      return (
+        daysInStage >= config.votingDuration &&
+        product.votes >= config.votingToComingSoonThreshold &&
+        isFriday(now)
+      );
     
     case "coming-soon":
       // Transition after 7 days (to Friday drop)
@@ -273,19 +278,20 @@ export const isFriday = (date: Date = new Date()): boolean => {
  */
 export const transitionProductStage = (
   product: ProductWithStage,
-  config: LifecycleConfig = DEFAULT_LIFECYCLE_CONFIG
+  config: LifecycleConfig = DEFAULT_LIFECYCLE_CONFIG,
+  now: Date = new Date()
 ): ProductWithStage => {
   const currentStage = product.stage || "voting";
   const nextStage = getNextStage(currentStage);
   
   if (!nextStage) return product;
 
-  const now = new Date().toISOString();
+  const transitionTime = now.toISOString();
   
   // Special handling for coming-soon -> community-drops transition
   if (currentStage === "coming-soon" && nextStage === "community-drops") {
     // Only transition on Friday
-    if (!isFriday()) {
+    if (!isFriday(now)) {
       return product; // Wait until Friday
     }
   }
@@ -293,9 +299,9 @@ export const transitionProductStage = (
   return {
     ...product,
     stage: nextStage,
-    stageEnteredAt: now,
-    promotedAt: now,
-    ...(nextStage === "recently-completed" && { completedAt: now })
+    stageEnteredAt: transitionTime,
+    promotedAt: transitionTime,
+    ...(nextStage === "recently-completed" && { completedAt: transitionTime })
   };
 };
 
@@ -304,11 +310,12 @@ export const transitionProductStage = (
  */
 export const processLifecycleTransitions = (
   products: ProductWithStage[],
-  config: LifecycleConfig = DEFAULT_LIFECYCLE_CONFIG
+  config: LifecycleConfig = DEFAULT_LIFECYCLE_CONFIG,
+  now: Date = new Date()
 ): ProductWithStage[] => {
   return products.map(product => {
-    if (shouldAutoTransition(product, config)) {
-      return transitionProductStage(product, config);
+    if (shouldAutoTransition(product, config, now)) {
+      return transitionProductStage(product, config, now);
     }
     return product;
   });

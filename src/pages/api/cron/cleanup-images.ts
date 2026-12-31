@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from 'next';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import path from 'path';
+import { requireAdmin } from '@/lib/session';
 
 const execAsync = promisify(exec);
 
@@ -11,11 +12,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  // Simple auth check (you might want to implement proper auth)
-  const { authKey } = req.body;
-  if (authKey !== process.env.CLEANUP_AUTH_KEY && authKey !== 'admin-cleanup-2025') {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
+  const session = await requireAdmin(req, res);
+  if (!session) return;
 
   try {
     console.log('🧹 Starting automated image cleanup...');
@@ -28,7 +26,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const reportStart = lines.findIndex(line => line.includes('IMAGE STORAGE REPORT'));
     const reportEnd = lines.findIndex((line, index) => index > reportStart && line.includes('==='));
     
-    let stats: Record<string, string> = {};
+    const stats: Record<string, string> = {};
     if (reportStart !== -1 && reportEnd !== -1) {
       const reportLines = lines.slice(reportStart + 2, reportEnd);
       reportLines.forEach(line => {

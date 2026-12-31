@@ -56,19 +56,8 @@ export default function VerifyEmail() {
     try {
       const response = await authAPI.login({ email: username, password });
       
-      // Store user session
-      if (typeof window !== "undefined") {
-        localStorage.setItem("isSignedIn", "true");
-        localStorage.removeItem("isAdmin");
-        localStorage.setItem("userId", String(response.user.id));
-        localStorage.setItem("userSession", JSON.stringify({
-          user: response.user,
-          sessionId: response.session?.sessionId || '',
-        }));
-      }
-
       // Update auth context
-      setUser({ ...response.user, sessionId: response.session?.sessionId || '' });
+      setUser({ ...response.user, sessionId: `client-${response.user.id}` });
       setIsAuthenticated(true);
 
       router.push('/');
@@ -208,7 +197,7 @@ export default function VerifyEmail() {
                     </button>
 
                     <div className="text-center">
-                      <Link href="/forgot-password" className="text-sm text-[#FFD700] hover:underline">
+                      <Link href="/login" className="text-sm text-[#FFD700] hover:underline">
                         Forgot password?
                       </Link>
                     </div>

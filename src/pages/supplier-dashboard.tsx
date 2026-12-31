@@ -25,22 +25,37 @@ export default function SupplierDashboard() {
     monthlyRevenue: 0
   });
   const [showProductEditor, setShowProductEditor] = useState(false);
+  const [statsError, setStatsError] = useState('');
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isSupplier = localStorage.getItem("isSupplier") === "true";
-      const name = localStorage.getItem("supplierName") || "";
-      
-      if (!isSupplier) {
+    if (typeof window === "undefined") return;
+
+    const validateSupplier = async () => {
+      const response = await fetch('/api/auth/session', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (!response.ok) {
         router.replace("/supplier-login");
-      } else {
-        setSupplierName(name);
-        setLoading(false);
-        loadSupplierStats();
+        return;
       }
-    }
+
+      const session = await response.json();
+      if (session.user?.tier !== 'Supplier') {
+        router.replace("/supplier-login");
+        return;
+      }
+
+      const name = localStorage.getItem("supplierName") || "";
+      setSupplierName(name);
+      setLoading(false);
+      loadSupplierStats();
+    };
+
+    validateSupplier();
   }, [router]);  const loadSupplierStats = async () => {
     try {
+      setStatsError('');
       // Load real supplier data from products API
       const response = await fetch('/api/products');
       if (response.ok) {
@@ -68,33 +83,16 @@ export default function SupplierDashboard() {
           monthlyRevenue: Math.round(totalSales * 0.1) // 10% monthly estimate
         });
       } else {
-        // Fallback to demo data if API fails
-        setStats({
-          totalProducts: 45,
-          activeDrops: 3,
-          totalSales: 125000,
-          pendingOrders: 12,
-          rating: 4.8,
-          monthlyRevenue: 15000
-        });
+        throw new Error('Failed to load supplier stats');
       }
     } catch (error) {
       console.error('Failed to load supplier stats:', error);
-      // Fallback to demo data on error
-      setStats({
-        totalProducts: 45,
-        activeDrops: 3,
-        totalSales: 125000,
-        pendingOrders: 12,
-        rating: 4.8,
-        monthlyRevenue: 15000
-      });
+      setStatsError('Unable to load supplier statistics. Please try again.');
     }
   };
   const handleLogout = () => {
     if (typeof window !== "undefined") {
       localStorage.removeItem("userSession");
-      localStorage.removeItem("isSupplier");
       localStorage.removeItem("isSignedIn");
       localStorage.removeItem("supplierId");
       localStorage.removeItem("supplierName");
@@ -180,6 +178,11 @@ export default function SupplierDashboard() {
         </header>
 
         <div className="max-w-7xl mx-auto p-6">
+          {statsError && (
+            <div className="mb-6 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-red-300">
+              {statsError}
+            </div>
+          )}
           {/* Welcome Section */}
           <div className="mb-8">
             <h2 className="text-3xl font-bold text-white mb-2">Dashboard Overview</h2>

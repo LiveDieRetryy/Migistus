@@ -1,29 +1,44 @@
 // pages/api/refunds/index.ts
 import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from "@/lib/db";
+import { getSessionFromRequest, requireAdmin } from "@/lib/session";
+import { RefundValidationError } from "@/lib/refunds";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
     if (req.method === "GET") {
+      const session = await requireAdmin(req, res);
+      if (!session) return;
+
       const refunds = await db.getAllRefunds();
       return res.status(200).json(refunds);
     } else if (req.method === "POST") {
+      const session = await getSessionFromRequest(req);
+      if (!session) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+
       // Create new refund request
-      const { orderId, userId, amount, reason, description } = req.body;
+      const { orderId, amount, reason, description } = req.body;
       
-      if (!userId || !amount || !reason) {
-        return res.status(400).json({ error: "Missing required fields: userId, amount, reason" });
+      const numericOrderId = Number(orderId);
+      const numericAmount = Number(amount);
+      if (!Number.isInteger(numericOrderId) || !reason || !Number.isFinite(numericAmount)) {
+        return res.status(400).json({ error: "Invalid or missing orderId, amount, or reason" });
       }
 
       const refund = await db.createRefund({
-        orderId,
-        userId,
-        amount,
+        orderId: numericOrderId,
+        userId: session.userId,
+        amount: numericAmount,
         reason,
         description
       });
       return res.status(201).json({ success: true, refund });
     } else if (req.method === "PUT") {
+      const session = await requireAdmin(req, res);
+      if (!session) return;
+
       // Update refund status
       const { id, status } = req.body;
       
@@ -39,6 +54,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
   } catch (err) {
     console.error('Error handling refund request:', err);
+    if (err instanceof RefundValidationError) {
+      return res.status(err.status).json({ error: err.message });
+    }
     res.status(500).json({ error: "Failed to process refund request" });
   }
 }

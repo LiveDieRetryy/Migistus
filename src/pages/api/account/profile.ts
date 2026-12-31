@@ -13,7 +13,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const profile = await db.getUserProfile(session.userId);
       res.status(200).json(profile || null);
     } else if (req.method === 'PUT') {
-      const updatedProfile = req.body;
+      const { avatar: _avatar, banner: _banner, ...updatedProfile } = req.body;
       const profile = await db.updateUserProfile(session.userId, updatedProfile);
       res.status(200).json({ success: true, profile });
     } else {

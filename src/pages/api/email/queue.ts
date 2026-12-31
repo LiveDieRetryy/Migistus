@@ -1,17 +1,14 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { notificationStorage } from '@/utils/notificationStorage';
-import { getSessionFromRequest } from '@/lib/session';
+import { requireAdmin } from '@/lib/session';
 
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
   try {
-    // Authenticate user
-    const session = await getSessionFromRequest(req);
-    if (!session || !session.userId) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
+    const session = await requireAdmin(req, res);
+    if (!session) return;
 
     if (req.method === 'POST') {
       // POST /api/email/queue - Queue an email for sending
@@ -76,11 +73,6 @@ export default async function handler(
     }
 
     if (req.method === 'GET') {
-      // GET /api/email/queue - Get queue status (admin only)
-      if (session.tier !== 'Master') { // Check if admin - adjust tier as needed
-        return res.status(403).json({ error: 'Forbidden: Admin access required' });
-      }
-
       const { limit = '50', status = 'pending' } = req.query;
       const limitNum = parseInt(limit as string, 10);
 

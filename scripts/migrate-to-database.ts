@@ -6,7 +6,10 @@
 
 import fs from 'fs';
 import path from 'path';
+import dotenv from 'dotenv';
 import { sql } from '@vercel/postgres';
+
+dotenv.config({ path: path.join(process.cwd(), '.env.local') });
 
 const DATA_DIR = path.resolve(process.cwd(), 'public/data');
 

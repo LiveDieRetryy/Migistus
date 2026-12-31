@@ -13,9 +13,14 @@ export function initializeSentry() {
   Sentry.init({
     dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
     environment: process.env.NODE_ENV,
+    release: process.env.NEXT_PUBLIC_SENTRY_RELEASE,
+    ignoreErrors: [
+      'Unauthorized',
+      'Forbidden',
+    ],
     tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1.0,
     integrations: [
-      new Sentry.Replay({
+      Sentry.replayIntegration({
         maskAllText: true,
         blockAllMedia: true,
       }),
@@ -86,7 +91,10 @@ export function handleApiError(error: any, context?: Record<string, any>) {
   if (error instanceof Error) {
     Sentry.captureException(error, { extra: context });
   } else {
-    Sentry.captureMessage(errorMessage, 'error', { extra: context });
+    Sentry.captureMessage(errorMessage, {
+      level: 'error',
+      extra: context,
+    });
   }
 
   return {

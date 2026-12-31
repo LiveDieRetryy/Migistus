@@ -16,7 +16,7 @@ interface PlanFeature {
 }
 
 interface Plan {
-  id: 'initiate' | 'guild' | 'elite';
+  id: 'initiate' | 'guild';
   name: string;
   displayName: string;
   price: number;
@@ -40,7 +40,7 @@ const SubscriptionUpgrade: React.FC<SubscriptionUpgradeProps> = ({
   const [cancelLoading, setCancelLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
-  const [targetTier, setTargetTier] = useState<'initiate' | 'guild' | 'elite' | null>(null);
+  const [targetTier, setTargetTier] = useState<'initiate' | 'guild' | null>(null);
 
   const plans: Plan[] = [
     {
@@ -78,24 +78,7 @@ const SubscriptionUpgrade: React.FC<SubscriptionUpgradeProps> = ({
         { text: 'Early product access', included: true },
         { text: 'Guild-only marketplace', included: true },
         { text: 'Monthly bonus rewards', included: true },
-      ],
-    },
-    {
-      id: 'elite',
-      name: 'MIGISTUS',
-      displayName: 'MIGISTUS Elite',
-      price: 19.99,
-      interval: 'month',
-      icon: <Zap className="w-6 h-6" />,
-      color: 'from-amber-500 to-orange-600',
-      features: [
-        { text: 'All Guild Member features', included: true },
-        { text: '10 votes per product', included: true },
-        { text: 'Premium support (24/7)', included: true },
-        { text: 'VIP marketplace access', included: true },
-        { text: 'First access to new products', included: true },
-        { text: 'Influencer program access', included: true },
-        { text: 'Monthly premium rewards', included: true },
+        { text: 'VIP guild support', included: true },
       ],
     },
   ];
@@ -104,12 +87,12 @@ const SubscriptionUpgrade: React.FC<SubscriptionUpgradeProps> = ({
     const tierMap: Record<typeof currentTier, string> = {
       Initiate: 'initiate',
       Guild: 'guild',
-      MIGISTUS: 'elite',
+      MIGISTUS: 'guild',  // Map MIGISTUS users to Guild Member (since Elite is removed)
     };
     return plans.findIndex(p => p.id === tierMap[currentTier]);
   };
 
-  const handleUpgrade = async (planId: 'guild' | 'elite') => {
+  const handleUpgrade = async (planId: 'guild') => {
     setLoading(true);
     setError(null);
 
@@ -169,7 +152,7 @@ const SubscriptionUpgrade: React.FC<SubscriptionUpgradeProps> = ({
     }
   };
 
-  const handleDowngrade = async (planId: 'initiate' | 'guild' | 'elite') => {
+  const handleDowngrade = async (planId: 'initiate' | 'guild') => {
     if (!stripeSubscriptionId) {
       setError('No active subscription found');
       return;
@@ -353,7 +336,7 @@ const SubscriptionUpgrade: React.FC<SubscriptionUpgradeProps> = ({
               <button
                 onClick={() => {
                   if ((isUpgrade || (isCurrent && stripeSubscriptionStatus === 'canceling')) && plan.id !== 'initiate') {
-                    handleUpgrade(plan.id as 'guild' | 'elite');
+                    handleUpgrade(plan.id as 'guild');
                   } else if (isDowngrade && stripeSubscriptionId) {
                     handleDowngrade(plan.id);
                   }
@@ -418,7 +401,7 @@ const SubscriptionUpgrade: React.FC<SubscriptionUpgradeProps> = ({
                 <span className="block mt-2 text-gray-300">After that, you will lose access to premium features and your subscription will be canceled.</span>
               ) : (
                 <span className="block mt-2 text-gray-300">
-                  Your next billing cycle will be <span className="font-semibold text-white">${plans.find(p => p.id === targetTier)?.price}/month</span> instead of <span className="font-semibold text-white">${plans.find(p => p.id === currentTier.toLowerCase() as 'guild' | 'elite')?.price}/month</span>.
+                  Your next billing cycle will be <span className="font-semibold text-white">${plans.find(p => p.id === targetTier)?.price}/month</span> instead of <span className="font-semibold text-white">${plans.find(p => p.id === currentTier.toLowerCase() as 'guild')?.price}/month</span>.
                 </span>
               )}
             </p>

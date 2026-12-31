@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getSessionFromRequest } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 import { cmsStorage } from '@/utils/cmsStorage';
+import { sanitizeRichText } from '@/lib/htmlSanitizer';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -16,15 +17,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (type && typeof type === 'string') filters.type = type;
       if (isGlobal !== undefined) filters.isGlobal = isGlobal === 'true';
 
-      const blocks = await cmsStorage.getContentBlocks(filters);
+      const blocks = (await cmsStorage.getContentBlocks(filters)).map((block: any) => ({
+        ...block,
+        content: block.type === 'html' ? sanitizeRichText(block.content) : block.content,
+      }));
       return res.status(200).json({ blocks });
 
     } else if (req.method === 'POST') {
       // Create content block (requires authentication)
-      const session = await getSessionFromRequest(req);
-      if (!session) {
-        return res.status(401).json({ error: 'Unauthorized' });
-      }
+      const session = await requireAdmin(req, res);
+      if (!session) return;
 
       const { name, type, content, isGlobal } = req.body;
 
@@ -44,7 +46,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const block = await cmsStorage.createContentBlock({
         name,
         type,
-        content,
+        content: type === 'html' ? sanitizeRichText(content) : content,
         isGlobal: isGlobal === true
       });
 

@@ -1,6 +1,7 @@
 // API endpoint for getting live tracking analytics
 import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
+import { getSessionFromRequest, requireAdmin } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -8,9 +9,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
+    const session = await getSessionFromRequest(req);
+    if (!session) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
     const { supplierId, type } = req.query;
     
     if (supplierId && typeof supplierId === 'string') {
+      const isAdmin = session.tier === 'Admin'
+        || session.tier === 'master'
+        || session.tier === 'migistus';
+      const profile = await db.getSupplierProfileByUserId(session.userId);
+      if (!isAdmin && String(profile?.id) !== supplierId) {
+        return res.status(403).json({ error: 'Forbidden' });
+      }
+
       // Get metrics for specific supplier
       const supplierIdNum = parseInt(supplierId);
       const now = new Date();
@@ -56,6 +70,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (type === 'summary') {
+      const adminSession = await requireAdmin(req, res);
+      if (!adminSession) return;
+
       // Get summary of all suppliers
       const supplierMap = new Map();
       
@@ -94,6 +111,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     // Get general tracking stats
+    const adminSession = await requireAdmin(req, res);
+    if (!adminSession) return;
+
     const stats = await db.getEventStats({});
     const totalEvents = stats.reduce((sum: number, stat: any) => sum + stat.count, 0);
     

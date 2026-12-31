@@ -12,6 +12,7 @@ export default function AdminTopNav() {
             { label: "Product Pool", href: "/kingdom/products" },
             { label: "Moderation", href: "/moderation" },
             { label: "User Management", href: "/kingdom/users" },
+            { label: "📧 Email Templates", href: "/kingdom/email-templates" },
             { label: "Settings", href: "/kingdom/settings" },
           ].map(({ label, href }) => (
             <Link
@@ -33,7 +34,7 @@ export default function AdminTopNav() {
             Account
           </Link>
           <Link
-            href="/support"
+            href="/contact"
             className="no-underline text-[#FFD700] hover:text-white hover:drop-shadow-[0_0_6px_silver] transition duration-200"
           >
             Support

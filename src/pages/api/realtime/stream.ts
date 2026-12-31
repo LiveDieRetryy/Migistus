@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { sql } from '@vercel/postgres';
+import { getSessionFromRequest } from '@/lib/session';
 
 export const config = {
   api: {
@@ -23,11 +24,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const userId = parseInt(req.query.userId as string);
-  
-  if (!userId) {
-    return res.status(400).json({ error: 'userId required' });
+  const session = await getSessionFromRequest(req);
+  if (!session) {
+    return res.status(401).json({ error: 'Unauthorized' });
   }
+  const userId = session.userId;
 
   // Set SSE headers
   res.setHeader('Content-Type', 'text/event-stream');

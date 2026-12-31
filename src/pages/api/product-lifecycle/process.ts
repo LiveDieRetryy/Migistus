@@ -1,5 +1,7 @@
 import { NextApiRequest, NextApiResponse } from "next";
 import { db } from "@/lib/db";
+import { requireAdmin } from "@/lib/session";
+import { safeSecretEqual } from "@/lib/security";
 
 interface Product {
   id: number;
@@ -29,8 +31,11 @@ const processProductLifecycle = async (products: any[], config: any) => {
 
     switch (currentStage) {
       case "voting":
-        // Check if product has enough votes to move to coming-soon
-        if (product.votes >= config.voting_to_coming_soon_threshold) {
+        if (
+          product.votes >= config.voting_to_coming_soon_threshold &&
+          daysSinceStageEntered >= 7 &&
+          now.getDay() === 5
+        ) {
           await db.updateProductStage(product.id, "coming-soon", now.toISOString());
           promotions.push({
             productId: product.id,
@@ -42,8 +47,7 @@ const processProductLifecycle = async (products: any[], config: any) => {
         break;
 
       case "coming-soon":
-        // Check if product should move to community-drops after duration
-        if (daysSinceStageEntered >= config.coming_soon_duration) {
+        if (daysSinceStageEntered >= config.coming_soon_duration && now.getDay() === 5) {
           await db.updateProductStage(product.id, "community-drops", now.toISOString());
           promotions.push({
             productId: product.id,
@@ -55,13 +59,12 @@ const processProductLifecycle = async (products: any[], config: any) => {
         break;
 
       case "community-drops":
-        // Check if product should move to completed after duration
         if (daysSinceStageEntered >= config.community_drops_duration) {
-          await db.updateProductStage(product.id, "completed", now.toISOString());
+          await db.updateProductStage(product.id, "recently-completed", now.toISOString());
           promotions.push({
             productId: product.id,
             fromStage: "community-drops",
-            toStage: "completed",
+            toStage: "recently-completed",
             reason: `Completed ${config.community_drops_duration} days in community-drops stage`
           });
         }
@@ -74,6 +77,17 @@ const processProductLifecycle = async (products: any[], config: any) => {
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "POST") {
+    const cronSecret = req.headers['x-cron-secret'];
+    const validCronSecret = safeSecretEqual(
+      Array.isArray(cronSecret) ? cronSecret[0] : cronSecret,
+      process.env.CRON_SECRET
+    );
+
+    if (!validCronSecret) {
+      const session = await requireAdmin(req, res);
+      if (!session) return;
+    }
+
     try {
       const config = await db.getProductLifecycleConfig();
 
@@ -107,6 +121,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   else if (req.method === "GET") {
+    const session = await requireAdmin(req, res);
+    if (!session) return;
+
     // Get status of all products and their stages
     try {
       const config = await db.getProductLifecycleConfig();

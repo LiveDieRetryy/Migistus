@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { createSession, setSessionCookie } from "@/lib/session";
+import { getClientIp, isRateLimited } from "@/lib/rateLimit";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -12,6 +13,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const { email, password } = req.body;
   if (!email || !password) {
     return res.status(400).json({ error: "Missing fields" });
+  }
+
+  const rateKey = `login:${getClientIp(req)}:${email.toLowerCase()}`;
+  if (isRateLimited(rateKey, 5, 15 * 60 * 1000)) {
+    return res.status(429).json({ error: 'Too many login attempts. Try again later.' });
   }
   
   // Security: reject passwords that are too short
@@ -102,6 +108,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.status(200).json({ 
       success: true, 
       user: userResponse,
+      session: {
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      },
       message: `Welcome back, ${user.username}!`
     });
   } catch (error) {

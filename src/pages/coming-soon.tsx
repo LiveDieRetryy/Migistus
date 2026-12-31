@@ -12,7 +12,6 @@ import Link from "next/link";
 import { 
   getStageInfo, 
   getDaysInStage, 
-  processLifecycleTransitions,
   getProductLifecycleStatus,
   DEFAULT_LIFECYCLE_CONFIG,
   getDaysUntilNextFriday,
@@ -81,8 +80,7 @@ export default function ComingSoonPage() {
       const votesData = await votesRes.json();
 
       // Process lifecycle transitions automatically
-      let allProducts = productsData.products || [];
-      allProducts = processLifecycleTransitions(allProducts, DEFAULT_LIFECYCLE_CONFIG);
+      const allProducts = productsData.products || [];
       
       // Filter only coming-soon stage products
       const comingSoonProducts = allProducts.filter((p: Product) => 
@@ -90,7 +88,7 @@ export default function ComingSoonPage() {
       );
 
       setProducts(comingSoonProducts);
-      setVotes(votesData.votes || []);
+      setVotes(Array.isArray(votesData) ? votesData : (votesData.votes || []));
     } catch (err) {
       console.error("Error fetching data:", err);
       setError(err instanceof Error ? err.message : 'An error occurred');

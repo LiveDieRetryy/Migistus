@@ -82,25 +82,30 @@ export default function SupplierPortal() {
     description: ''
   });
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isSupplier = localStorage.getItem("isSupplier") === "true";
-      const name = localStorage.getItem("supplierName") || "";
-      const id = localStorage.getItem("supplierId") || "";
-      
-      if (!isSupplier) {
+    const validateSupplier = async () => {
+      const response = await fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' });
+      if (!response.ok) {
         router.replace("/supplier-login");
-      } else {
-        setSupplierName(name);
-        setSupplierId(id);
-        setLoading(false);
-        loadSupplierProducts();
-        
-        // Set up real-time updates every 30 seconds
-        const interval = setInterval(loadSupplierProducts, 30000);
-        setRefreshInterval(interval);
+        return;
       }
-    }
-    
+
+      const session = await response.json();
+      if (session.user?.tier !== 'Supplier') {
+        router.replace("/supplier-login");
+        return;
+      }
+
+      setSupplierName(localStorage.getItem("supplierName") || session.user.username || "");
+      setSupplierId(localStorage.getItem("supplierId") || String(session.user.id));
+      setLoading(false);
+      loadSupplierProducts();
+
+      const interval = setInterval(loadSupplierProducts, 30000);
+      setRefreshInterval(interval);
+    };
+
+    validateSupplier();
+
     return () => {
       if (refreshInterval) {
         clearInterval(refreshInterval);

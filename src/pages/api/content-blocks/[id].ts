@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getSessionFromRequest } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 import { cmsStorage } from '@/utils/cmsStorage';
+import { sanitizeRichText } from '@/lib/htmlSanitizer';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -19,14 +20,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(404).json({ error: 'Content block not found' });
       }
 
+      if (block.type === 'html') {
+        block.content = sanitizeRichText(block.content);
+      }
+
       return res.status(200).json({ block });
 
     } else if (req.method === 'PATCH') {
       // Update content block
-      const session = await getSessionFromRequest(req);
-      if (!session) {
-        return res.status(401).json({ error: 'Unauthorized' });
-      }
+      const session = await requireAdmin(req, res);
+      if (!session) return;
 
       const block = await cmsStorage.getContentBlock(blockId);
 
@@ -45,7 +48,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         updates.name = name;
       }
 
-      if (content !== undefined) updates.content = content;
+      if (content !== undefined) {
+        updates.content = block.type === 'html' ? sanitizeRichText(content) : content;
+      }
       if (isGlobal !== undefined) updates.isGlobal = isGlobal;
 
       const updatedBlock = await cmsStorage.updateContentBlock(blockId, updates);
@@ -54,10 +59,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     } else if (req.method === 'DELETE') {
       // Delete content block
-      const session = await getSessionFromRequest(req);
-      if (!session) {
-        return res.status(401).json({ error: 'Unauthorized' });
-      }
+      const session = await requireAdmin(req, res);
+      if (!session) return;
 
       const block = await cmsStorage.getContentBlock(blockId);
 

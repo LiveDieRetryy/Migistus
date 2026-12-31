@@ -46,7 +46,7 @@ const ImageManagementPanel: React.FC = () => {
       const response = await fetch('/api/cron/cleanup-images', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ authKey: 'admin-cleanup-2025' })
+        credentials: 'include',
       });
       
       if (response.ok) {

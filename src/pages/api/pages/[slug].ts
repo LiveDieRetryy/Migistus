@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { getSessionFromRequest } from '@/lib/session';
 import { cmsStorage } from '@/utils/cmsStorage';
+import { sanitizeRichText } from '@/lib/htmlSanitizer';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -18,6 +19,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(404).json({ error: 'Page not found' });
       }
 
+      page.content = sanitizeRichText(page.content);
+
       // If page is not published, require authentication
       if (page.status !== 'published') {
         const session = await getSessionFromRequest(req);
@@ -26,7 +29,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
 
         // Only author or master tier can view unpublished pages
-        if (page.authorId !== session.userId && session.tier !== 'master' && session.tier !== 'migistus') {
+        if (
+          page.authorId !== session.userId
+          && session.tier !== 'Admin'
+          && session.tier !== 'master'
+          && session.tier !== 'migistus'
+        ) {
           return res.status(403).json({ error: 'Forbidden' });
         }
       }
@@ -50,7 +58,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       // Check permissions
-      if (page.authorId !== session.userId && session.tier !== 'master' && session.tier !== 'migistus') {
+      if (
+        page.authorId !== session.userId
+        && session.tier !== 'Admin'
+        && session.tier !== 'master'
+        && session.tier !== 'migistus'
+      ) {
         return res.status(403).json({ error: 'Forbidden' });
       }
 
@@ -66,7 +79,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       if (content !== undefined) {
-        updates.content = content;
+        const safeContent = sanitizeRichText(content);
+        updates.content = safeContent;
 
         // Create new version if content changed
         const versions = await cmsStorage.getPageVersions(page.id);
@@ -75,7 +89,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
         await cmsStorage.createPageVersion({
           pageId: page.id,
-          content,
+          content: safeContent,
           authorId: session.userId,
           versionNumber: nextVersionNumber
         });
@@ -115,7 +129,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       // Check permissions
-      if (page.authorId !== session.userId && session.tier !== 'master' && session.tier !== 'migistus') {
+      if (
+        page.authorId !== session.userId
+        && session.tier !== 'Admin'
+        && session.tier !== 'master'
+        && session.tier !== 'migistus'
+      ) {
         return res.status(403).json({ error: 'Forbidden' });
       }
 

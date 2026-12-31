@@ -1,5 +1,5 @@
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getSessionFromRequest } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 import { cmsStorage } from '@/utils/cmsStorage';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -24,10 +24,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     } else if (req.method === 'PATCH') {
       // Update category
-      const session = await getSessionFromRequest(req);
-      if (!session) {
-        return res.status(401).json({ error: 'Unauthorized' });
-      }
+      const session = await requireAdmin(req, res);
+      if (!session) return;
 
       if (!category) {
         return res.status(404).json({ error: 'Category not found' });
@@ -68,10 +66,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     } else if (req.method === 'DELETE') {
       // Delete category
-      const session = await getSessionFromRequest(req);
-      if (!session) {
-        return res.status(401).json({ error: 'Unauthorized' });
-      }
+      const session = await requireAdmin(req, res);
+      if (!session) return;
 
       if (!category) {
         return res.status(404).json({ error: 'Category not found' });

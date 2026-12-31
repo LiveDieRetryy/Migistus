@@ -89,13 +89,13 @@ export type SupplierApplicationInput = z.infer<typeof supplierApplicationSchema>
 /**
  * Validation helper function
  */
-export async function validateInput<T>(schema: z.ZodSchema, data: unknown): Promise<{ success: true; data: T } | { success: false; errors: z.ZodError['errors'] }> {
+export async function validateInput<T>(schema: z.ZodSchema, data: unknown): Promise<{ success: true; data: T } | { success: false; errors: z.ZodError['issues'] }> {
   try {
     const validated = schema.parse(data);
     return { success: true, data: validated as T };
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return { success: false, errors: error.errors };
+      return { success: false, errors: error.issues };
     }
     throw error;
   }

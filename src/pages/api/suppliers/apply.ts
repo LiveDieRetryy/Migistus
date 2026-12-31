@@ -37,8 +37,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       });
     }
 
-    // Create new application (userId can be 0 for guest applications)
-    const newApplication = await db.createSupplierApplication(0, {
+    const newApplication = await db.createSupplierApplication(null, {
       companyName: applicationData.companyName,
       email: applicationData.email,
       phone: applicationData.phone || null,

@@ -220,7 +220,6 @@ export default function MainNavbar() {
       { name: "User Management", href: "/kingdom/users", icon: "👥" },
       { name: "Royal Marketing", href: "/kingdom/marketing", icon: "📢" },
       { name: "Product Control", href: "/kingdom/products", icon: "📦" },
-      { name: "Content Management", href: "/kingdom/content", icon: "📝" },
       { name: "Analytics", href: "/kingdom/analytics", icon: "📊" },
       { name: "System Settings", href: "/kingdom/settings", icon: "⚙️" },
     ] : []),
@@ -507,6 +506,7 @@ export default function MainNavbar() {
           city: loginForm.city,
           phoneNumber: loginForm.phoneNumber,
           referralSource: loginForm.referralSource,
+          agreeToTerms: loginForm.agreeToTerms,
           agreeToMarketing: loginForm.agreeToMarketing
         };
       }
@@ -1262,7 +1262,7 @@ export default function MainNavbar() {
                             required
                           />
                           <span className="text-sm text-gray-300">
-                            I agree to the <a href="/terms" className="text-yellow-400 hover:text-yellow-300">Terms of Service</a> and <a href="/privacy" className="text-yellow-400 hover:text-yellow-300">Privacy Policy</a> *
+                            I agree to the <Link href="/terms" className="text-yellow-400 hover:text-yellow-300">Terms of Service</Link> and <Link href="/privacy" className="text-yellow-400 hover:text-yellow-300">Privacy Policy</Link> *
                           </span>
                         </label>
 

@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 import { db } from '@/lib/db';
+import { requireAdmin } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "GET") {
@@ -13,6 +14,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   else if (req.method === "POST") {
+    const session = await requireAdmin(req, res);
+    if (!session) return;
+
     try {
       const { productId, dropEndDate, staffNote } = req.body;
 
@@ -34,6 +38,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   else if (req.method === "DELETE") {
+    const session = await requireAdmin(req, res);
+    if (!session) return;
+
     try {
       const { productId } = req.query;
 
@@ -56,6 +63,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   else if (req.method === "PUT") {
+    const session = await requireAdmin(req, res);
+    if (!session) return;
+
     try {
       const { productId, featuredUntil, reason } = req.body;
 

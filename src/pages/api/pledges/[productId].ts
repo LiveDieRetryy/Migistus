@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { productStorage } from '@/utils/productStorageV2';
+import { getSessionFromRequest } from '@/lib/session';
 
 export type Pledge = {
   id: number;
@@ -41,17 +42,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(500).json({ error: "Failed to load pledges" });
     }
   } else if (req.method === "POST") {
+    const session = await getSessionFromRequest(req);
+    if (!session) return res.status(401).json({ error: 'Unauthorized' });
+
     try {
-      const { user, userId, quantity } = req.body;
-      
-      if (!userId && !user) {
-        return res.status(400).json({ error: "userId is required" });
+      const quantity = Number(req.body.quantity ?? 1);
+      if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 100) {
+        return res.status(400).json({ error: "Invalid quantity" });
       }
 
       const pledge = await productStorage.createPledge({
         productId: productIdNum,
-        userId: userId || parseInt(user),
-        quantity: quantity || 1
+        userId: session.userId,
+        quantity
       });
       
       return res.status(201).json({ 

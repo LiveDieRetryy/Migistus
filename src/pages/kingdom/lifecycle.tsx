@@ -4,7 +4,6 @@ import Image from 'next/image';
 import DashboardLayout from '@/components/DashboardLayout';
 import { useAuth } from '@/context/AuthContext';
 import { 
-  processLifecycleTransitions, 
   getProductLifecycleStatus, 
   DEFAULT_LIFECYCLE_CONFIG,
   LifecycleConfig,
@@ -77,12 +76,25 @@ export default function LifecycleControlCenter() {
 
   const loadLifecycleData = async () => {
     try {
-      const response = await fetch('/api/products');
+      const [response, configResponse] = await Promise.all([
+        fetch('/api/products'),
+        fetch('/api/product-lifecycle/config', { credentials: 'include' })
+      ]);
       if (response.ok) {
         const data = await response.json();
         const allProducts = data.products || [];
         setProducts(allProducts);
         calculateStats(allProducts);
+      }
+      if (configResponse.ok) {
+        const serverConfig = await configResponse.json();
+        setConfig({
+          ...DEFAULT_LIFECYCLE_CONFIG,
+          votingToComingSoonThreshold: serverConfig.votingToComingSoonThreshold,
+          comingSoonDuration: serverConfig.comingSoonDuration,
+          communityDropsDuration: serverConfig.communityDropsDuration,
+          autoPromotionEnabled: serverConfig.autoPromotionEnabled,
+        });
       }
     } catch (error) {
       console.error('Failed to load lifecycle data:', error);
@@ -145,13 +157,9 @@ export default function LifecycleControlCenter() {
     setMessage('');
 
     try {
-      const processedProducts = processLifecycleTransitions(products as any[], config);
-      
-      // Save to API
-      const response = await fetch('/api/products', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ products: processedProducts })
+      const response = await fetch('/api/product-lifecycle/process', {
+        method: 'POST',
+        credentials: 'include'
       });
 
       if (response.ok) {
@@ -171,21 +179,11 @@ export default function LifecycleControlCenter() {
 
   const manualTransition = async (productId: string, newStage: ProductStage) => {
     try {
-      const updatedProducts = products.map(p => {
-        if (p.id === productId) {
-          return {
-            ...p,
-            stage: newStage,
-            stageEnteredAt: new Date().toISOString()
-          };
-        }
-        return p;
-      });
-
-      const response = await fetch('/api/products', {
+      const response = await fetch(`/api/products/${productId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ products: updatedProducts })
+        credentials: 'include',
+        body: JSON.stringify({ stage: newStage })
       });
 
       if (response.ok) {
@@ -209,8 +207,21 @@ export default function LifecycleControlCenter() {
 
   const saveConfiguration = async () => {
     try {
-      // Save config to localStorage for now (could be API endpoint)
-      localStorage.setItem('lifecycle_config', JSON.stringify(config));
+      const response = await fetch('/api/product-lifecycle/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          votingToComingSoonThreshold: config.votingToComingSoonThreshold,
+          comingSoonDuration: config.comingSoonDuration,
+          communityDropsDuration: config.communityDropsDuration,
+          autoPromotionEnabled: config.autoPromotionEnabled,
+          updatedBy: user?.username || 'admin'
+        })
+      });
+      if (!response.ok) {
+        throw new Error('Failed to save lifecycle configuration');
+      }
       setMessage('✅ Configuration saved successfully!');
       setShowConfigModal(false);
     } catch (error) {
@@ -647,17 +658,17 @@ export default function LifecycleControlCenter() {
                 <div className="space-y-4">
                   <div>
                     <label className="block text-sm text-gray-300 mb-2">
-                      Voting Stage Duration (days)
+                      Minimum Weighted Votes for Friday Promotion
                     </label>
                     <input
                       type="number"
-                      value={config.votingDuration}
-                      onChange={(e) => setConfig({...config, votingDuration: parseInt(e.target.value)})}
+                      value={config.votingToComingSoonThreshold}
+                      onChange={(e) => setConfig({...config, votingToComingSoonThreshold: parseInt(e.target.value) || 0})}
                       className="w-full px-4 py-2 bg-gray-700 text-white rounded border border-gray-600 focus:border-yellow-500 focus:outline-none"
                       min="1"
-                      max="30"
+                      max="10000"
                     />
-                    <p className="text-xs text-gray-400 mt-1">Current: {config.votingDuration} days</p>
+                    <p className="text-xs text-gray-400 mt-1">Products must also complete at least 7 days in voting before promotion.</p>
                   </div>
 
                   <div>

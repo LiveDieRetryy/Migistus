@@ -42,7 +42,6 @@ export interface User {
 
 export interface Session {
   user: User;
-  sessionId: string;
   expiresAt: string;
 }
 
@@ -142,6 +141,7 @@ class AuthAPIClient {
     try {
       const response = await fetch(`${this.baseURL}/auth/session`, {
         credentials: 'include',
+        cache: 'no-store',
       });
 
       if (!response.ok) {
@@ -162,12 +162,15 @@ class AuthAPIClient {
 
   // Update session activity
   async updateActivity(currentPage?: string): Promise<void> {
-    await fetch(`${this.baseURL}/auth/activity`, {
+    const response = await fetch(`${this.baseURL}/sessions/heartbeat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
       body: JSON.stringify({ currentPage }),
     });
+    if (!response.ok && response.status !== 401) {
+      throw new Error('Failed to update session activity');
+    }
   }
 
   // Change password

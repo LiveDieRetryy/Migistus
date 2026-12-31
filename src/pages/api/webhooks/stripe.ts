@@ -3,7 +3,7 @@ import Stripe from 'stripe';
 import { db } from '@/lib/db';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || '', {
-  apiVersion: '2025-12-15.clover',
+  apiVersion: '2026-02-25.clover',
 });
 
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET || '';
@@ -55,8 +55,13 @@ export default async function handler(
 
     console.log('✅ Webhook verified:', event.type);
 
-    // Handle the event
-    switch (event.type) {
+    const shouldProcess = await db.recordStripeEvent(event.id, event.type);
+    if (!shouldProcess) {
+      return res.status(200).json({ received: true, duplicate: true });
+    }
+
+    try {
+      switch (event.type) {
       case 'payment_intent.succeeded': {
         const paymentIntent = event.data.object as Stripe.PaymentIntent;
         
@@ -67,27 +72,17 @@ export default async function handler(
 
         console.log(`💰 Payment succeeded: $${amount} for user ${userId}`);
 
-        // Credit user's wallet
         if (type === 'wallet_deposit' && userId) {
-          try {
-            await db.addWalletTransaction({
-              userId,
-              amount,
-              type: 'deposit',
-              description: `Stripe payment - ${paymentIntent.id}`,
-              metadata: {
-                paymentIntentId: paymentIntent.id,
-                paymentMethod: paymentIntent.payment_method,
-                stripeChargeId: paymentIntent.latest_charge,
-              }
-            });
-
-            console.log(`✅ Wallet credited for user ${userId}`);
-          } catch (dbError) {
-            console.error('Failed to credit wallet:', dbError);
-            // Don't return error to Stripe - we received the payment
-            // Log this for manual reconciliation
-          }
+          await db.creditWalletFromStripe({
+            userId,
+            amount,
+            paymentIntentId: paymentIntent.id,
+            metadata: {
+              paymentMethod: paymentIntent.payment_method,
+              stripeChargeId: paymentIntent.latest_charge,
+            }
+          });
+          console.log(`✅ Wallet deposit processed for user ${userId}`);
         }
         break;
       }
@@ -101,12 +96,20 @@ export default async function handler(
       case 'charge.refunded': {
         const charge = event.data.object as Stripe.Charge;
         const paymentIntentId = charge.payment_intent as string;
-        const refundAmount = charge.amount_refunded / 100;
+        const refunds = charge.refunds?.data || [];
 
-        console.log(`💸 Refund processed: $${refundAmount} for payment ${paymentIntentId}`);
-
-        // Handle refund - deduct from wallet
-        // You may want to implement additional logic here
+        for (const refund of refunds) {
+          if (!refund.id || refund.status !== 'succeeded') continue;
+          await db.refundWalletFromStripe({
+            paymentIntentId,
+            refundId: refund.id,
+            amount: refund.amount / 100,
+            metadata: {
+              chargeId: charge.id,
+              reason: refund.reason,
+            }
+          });
+        }
         break;
       }
 
@@ -114,7 +117,7 @@ export default async function handler(
       case 'customer.subscription.updated': {
         const subscription = event.data.object as Stripe.Subscription;
         const userId = parseInt(subscription.metadata.userId);
-        const tier = subscription.metadata.tier; // 'guild' or 'elite'
+        const tier = subscription.metadata.tier; // 'guild' only
         const status = subscription.status;
 
         console.log(`🔔 Subscription ${event.type}: User ${userId}, Tier: ${tier}, Status: ${status}`);
@@ -124,29 +127,22 @@ export default async function handler(
           break;
         }
 
-        try {
-          // Map subscription tier to user tier
-          let userTier: 'Initiate' | 'Guild' | 'MIGISTUS';
-          if (status === 'active' || status === 'trialing') {
-            userTier = tier === 'elite' ? 'MIGISTUS' : tier === 'guild' ? 'Guild' : 'Initiate';
-          } else {
-            // If subscription is not active (canceled, past_due, etc.), downgrade to Initiate
-            userTier = 'Initiate';
-          }
-
-          // Update user's tier and subscription info
-          const periodEnd = (subscription as any).current_period_end;
-          await db.updateUser(userId, {
-            tier: userTier,
-            stripeSubscriptionId: subscription.id,
-            stripeSubscriptionStatus: status,
-            subscriptionCurrentPeriodEnd: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
-          });
-
-          console.log(`✅ Updated user ${userId} tier to ${userTier} (subscription ${subscription.id})`);
-        } catch (dbError) {
-          console.error('Failed to update user subscription:', dbError);
+        let userTier: 'Initiate' | 'Guild';
+        if (status === 'active' || status === 'trialing') {
+          userTier = tier === 'guild' ? 'Guild' : 'Initiate';
+        } else {
+          userTier = 'Initiate';
         }
+
+        const periodEnd = (subscription as any).current_period_end;
+        await db.updateUser(userId, {
+          tier: userTier,
+          stripeSubscriptionId: subscription.id,
+          stripeSubscriptionStatus: status,
+          subscriptionCurrentPeriodEnd: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
+        });
+
+        console.log(`✅ Updated user ${userId} tier to ${userTier} (subscription ${subscription.id})`);
         break;
       }
 
@@ -161,19 +157,14 @@ export default async function handler(
           break;
         }
 
-        try {
-          // Downgrade user to Initiate tier
-          await db.updateUser(userId, {
-            tier: 'Initiate',
-            stripeSubscriptionId: null,
-            stripeSubscriptionStatus: 'canceled',
-            subscriptionCurrentPeriodEnd: null,
-          });
+        await db.updateUser(userId, {
+          tier: 'Initiate',
+          stripeSubscriptionId: null,
+          stripeSubscriptionStatus: 'canceled',
+          subscriptionCurrentPeriodEnd: null,
+        });
 
-          console.log(`✅ Downgraded user ${userId} to Initiate tier`);
-        } catch (dbError) {
-          console.error('Failed to downgrade user:', dbError);
-        }
+        console.log(`✅ Downgraded user ${userId} to Initiate tier`);
         break;
       }
 
@@ -203,9 +194,12 @@ export default async function handler(
 
       default:
         console.log(`Unhandled event type: ${event.type}`);
+      }
+    } catch (error) {
+      await db.releaseStripeEvent(event.id);
+      throw error;
     }
 
-    // Return a response to acknowledge receipt of the event
     res.status(200).json({ received: true });
 
   } catch (error) {

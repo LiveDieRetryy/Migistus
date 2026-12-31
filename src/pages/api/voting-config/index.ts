@@ -1,6 +1,7 @@
 // pages/api/voting-config/index.ts
 import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from "@/lib/db";
+import { requireAdmin } from "@/lib/session";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -16,6 +17,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       
       return res.status(200).json(config);
     } else if (req.method === "PUT" || req.method === "POST") {
+      const session = await requireAdmin(req, res);
+      if (!session) return;
+
       const updates = req.body;
 
       // Update voting config in database

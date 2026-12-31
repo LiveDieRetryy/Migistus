@@ -307,12 +307,12 @@ export default function ProductPoolEditor() {
 						>
 							+ Add Product
 						</button>
-						<a
+						<Link
 							href="/categories"
 							className="bg-zinc-800 text-yellow-400 border border-yellow-400 px-4 py-2 rounded-md ml-2 hover:bg-yellow-400 hover:text-black transition-all"
 						>
 							Browse Categories
-						</a>
+						</Link>
 					</div>
 					<div className="text-gray-400 text-sm mt-2 md:mt-0">
 						💡 Drag and drop an image anywhere to start a new product!

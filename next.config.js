@@ -1,4 +1,6 @@
 /** @type {import('next').NextConfig} */
+import { withSentryConfig } from '@sentry/nextjs/config';
+
 const nextConfig = {
   reactStrictMode: true,
   images: {
@@ -30,7 +32,7 @@ const nextConfig = {
     ],
   },
   turbopack: {
-    root: 'C:/Users/Admin/migistus-app/frontend/migistus-homepage',
+    root: process.cwd(),
   },
   webpack: (config, { isServer }) => {
     // Fix for onnxruntime-web
@@ -42,7 +44,7 @@ const nextConfig = {
         crypto: false,
       };
     }
-    
+
     // Add rule for .wasm files
     config.module.rules.push({
       test: /\.wasm$/,
@@ -51,7 +53,29 @@ const nextConfig = {
 
     return config;
   },
-  // No changes needed unless you have custom rewrites or redirects blocking /categories/[category]
+  async headers() {
+    return [
+      {
+        source: '/images/uploads/:path*',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Content-Security-Policy', value: "default-src 'none'; sandbox" },
+        ],
+      },
+      {
+        source: '/uploads/messages/:path*',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Content-Security-Policy', value: "default-src 'none'; sandbox" },
+        ],
+      },
+    ];
+  },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+});

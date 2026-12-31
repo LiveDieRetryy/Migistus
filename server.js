@@ -12,6 +12,19 @@ const dev = process.env.NODE_ENV !== 'production';
 const hostname = 'localhost';
 const port = process.env.PORT || 3000;
 
+async function getSocketSession(cookie) {
+  if (!cookie) return null;
+
+  const response = await fetch(`http://${hostname}:${port}/api/auth/socket-session`, {
+    headers: { cookie },
+    cache: 'no-store'
+  });
+
+  if (!response.ok) return null;
+  const data = await response.json();
+  return data.userId ? { id: Number(data.userId) } : null;
+}
+
 // Initialize Next.js app
 const app = next({ dev, hostname, port });
 const handle = app.getRequestHandler();
@@ -45,21 +58,23 @@ app.prepare().then(() => {
   // Authentication middleware
   io.use(async (socket, next) => {
     try {
-      const token = socket.handshake.auth.token;
-      const userId = socket.handshake.auth.userId;
-      
-      // For now, accept connection if userId is provided
-      // In production, verify the token/session
-      if (userId) {
-        socket.userId = parseInt(userId);
-        socket.user = { id: socket.userId };
-        next();
-      } else {
-        // Allow anonymous connections
+      const cookie = socket.handshake.headers.cookie;
+      if (!cookie) {
         socket.userId = null;
         socket.user = null;
         next();
+        return;
       }
+
+      const user = await getSocketSession(cookie);
+      if (!user) {
+        next(new Error('Invalid session'));
+        return;
+      }
+
+      socket.userId = user.id;
+      socket.user = user;
+      next();
     } catch (error) {
       console.error('Socket authentication error:', error);
       next(new Error('Authentication failed'));
@@ -121,9 +136,12 @@ app.prepare().then(() => {
     // Handle typing indicators for chat
     socket.on('chat:typing', (data) => {
       if (!user) return;
+
+      const conversationRoom = `conversation:${data.conversationId}`;
+      if (!socket.rooms.has(conversationRoom)) return;
       
       // Broadcast typing status to conversation participants
-      socket.to(`conversation:${data.conversationId}`).emit('chat:typing', {
+      socket.to(conversationRoom).emit('chat:typing', {
         userId: user.id,
         conversationId: data.conversationId,
         isTyping: data.isTyping
@@ -131,10 +149,33 @@ app.prepare().then(() => {
     });
 
     // Handle joining conversation rooms
-    socket.on('chat:join', (data) => {
+    socket.on('chat:join', async (data) => {
       if (!user) return;
-      socket.join(`conversation:${data.conversationId}`);
-      console.log(`[Socket.IO] User ${user.id} joined conversation ${data.conversationId}`);
+
+      const conversationId = String(data.conversationId || '');
+      if (/^product-\d+$/.test(conversationId)) {
+        socket.join(`conversation:${conversationId}`);
+        return;
+      }
+
+      if (!/^\d+$/.test(conversationId) || Number(conversationId) <= 0) {
+        socket.emit('chat:error', { error: 'Invalid conversation ID' });
+        return;
+      }
+
+      const cookie = socket.handshake.headers.cookie;
+      const response = await fetch(
+        `http://${hostname}:${port}/api/messages/conversation-info?id=${encodeURIComponent(conversationId)}`,
+        { headers: { cookie }, cache: 'no-store' }
+      );
+
+      if (!response.ok) {
+        socket.emit('chat:error', { error: 'Conversation access denied' });
+        return;
+      }
+
+      socket.join(`conversation:${conversationId}`);
+      console.log(`[Socket.IO] User ${user.id} joined conversation ${conversationId}`);
     });
 
     // Handle leaving conversation rooms

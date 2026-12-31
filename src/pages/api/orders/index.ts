@@ -1,6 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
+import { sendEmail, emailTemplates } from '@/lib/email';
+import { OrderValidationError, resolveOrderItems } from '@/lib/orders';
 
 export default async function handler(
   req: NextApiRequest,
@@ -36,56 +38,81 @@ export default async function handler(
     }
 
     try {
-      const { items, totalAmount, shippingAddress, billingAddress, paymentMethod, notes, useWallet } = req.body;
+      const { items, shippingAddress, billingAddress, notes } = req.body;
 
       if (!items || !Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: 'Items are required' });
       }
 
-      if (!totalAmount || totalAmount <= 0) {
-        return res.status(400).json({ error: 'Valid total amount is required' });
+      if (req.body.useWallet !== true) {
+        return res.status(409).json({
+          error: 'Only wallet-funded orders are currently supported'
+        });
       }
 
-      // If paying with wallet, verify sufficient balance
-      if (useWallet) {
-        const walletBalance = await db.getUserWalletBalance(session.userId);
-        if (Number(walletBalance) < Number(totalAmount)) {
-          return res.status(400).json({ 
-            error: 'Insufficient wallet balance',
-            required: totalAmount,
-            available: walletBalance
-          });
+      let normalizedItems;
+      let totalAmount;
+      try {
+        const pricedOrder = await resolveOrderItems(items, async (productId) => {
+          const product = await db.getProduct(productId);
+          return product ? {
+            id: Number(product.id),
+            name: String(product.name),
+            image: product.image ? String(product.image) : undefined,
+            price: product.price,
+          } : null;
+        });
+        normalizedItems = pricedOrder.items;
+        totalAmount = pricedOrder.totalAmount;
+      } catch (error) {
+        if (error instanceof OrderValidationError) {
+          return res.status(400).json({ error: error.message });
         }
+        throw error;
       }
 
       // Generate order number
       const orderNumber = `ORD-${Date.now()}-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
 
-      const order = await db.createOrder(session.userId, {
+      const order = await db.createWalletOrder(session.userId, {
         orderNumber,
         totalAmount,
-        items,
+        items: normalizedItems,
         shippingAddress,
         billingAddress,
-        paymentMethod: useWallet ? 'wallet' : paymentMethod,
         notes
       });
 
-      // Deduct from wallet if used for payment
-      if (useWallet && order) {
-        await db.addWalletTransaction({
-          userId: session.userId,
-          amount: -Math.abs(totalAmount),
-          type: 'purchase',
-          description: `Order ${orderNumber}`,
-          relatedOrderId: order.id,
-          metadata: { orderNumber, itemCount: items.length }
-        });
+      // Send order confirmation email
+      try {
+        const user = await db.getUserById(session.userId);
+        if (user && user.email) {
+          const orderDetailsUrl = `${process.env.APP_URL || 'http://localhost:3000'}/account/orders/${order.id}`;
+          const emailTemplate = emailTemplates.orderConfirmation(
+            user.username || user.email,
+            orderNumber,
+            `$${totalAmount.toFixed(2)}`,
+            orderDetailsUrl
+          );
+
+          await sendEmail({
+            to: user.email,
+            subject: emailTemplate.subject,
+            text: emailTemplate.text,
+            html: emailTemplate.html
+          });
+        }
+      } catch (emailError) {
+        console.error('Failed to send order confirmation email:', emailError);
+        // Don't fail the request - order was already created
       }
 
       return res.status(201).json({ order });
     } catch (error) {
       console.error('Error creating order:', error);
+      if (error instanceof Error && error.message === 'Insufficient funds') {
+        return res.status(400).json({ error: 'Insufficient wallet balance' });
+      }
       return res.status(500).json({ error: 'Failed to create order' });
     }
   }

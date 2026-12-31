@@ -130,18 +130,26 @@ export default function SupplierSettings() {
     returnPolicy: '',
   });
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isSupplier = localStorage.getItem("isSupplier") === "true";
-      const supplierName = localStorage.getItem("supplierName") || "";
-      const supplierId = localStorage.getItem("supplierId") || "";
-      
-      if (!isSupplier) {
+    const validateSupplier = async () => {
+      const response = await fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' });
+      if (!response.ok) {
         router.replace("/supplier-login");
-      } else {
-        loadSupplierProfile(supplierId, supplierName);
-        setLoading(false);
+        return;
       }
-    }
+
+      const session = await response.json();
+      if (session.user?.tier !== 'Supplier') {
+        router.replace("/supplier-login");
+        return;
+      }
+
+      const supplierName = localStorage.getItem("supplierName") || session.user.username;
+      const supplierId = localStorage.getItem("supplierId") || String(session.user.id);
+      loadSupplierProfile(supplierId, supplierName);
+      setLoading(false);
+    };
+
+    validateSupplier();
   }, [router]);
   // Cleanup effect to revoke blob URLs on unmount
   useEffect(() => {

@@ -28,18 +28,7 @@ export default function LoginPage() {
       try {
         const adminResponse = await authAPI.adminLogin(form.email, form.password);
         
-        // Store admin session
-        if (typeof window !== "undefined") {
-          localStorage.setItem("isAdmin", "true");
-          localStorage.setItem("isSignedIn", "true");
-          localStorage.setItem("userId", String(adminResponse.user.id));
-          localStorage.setItem("userSession", JSON.stringify({
-            user: adminResponse.user,
-            sessionId: adminResponse.session?.sessionId || '',
-          }));
-        }
-        
-        setUser({ ...adminResponse.user, sessionId: adminResponse.session?.sessionId || '' });
+        setUser({ ...adminResponse.user, sessionId: `client-${adminResponse.user.id}` });
         setIsAuthenticated(true);
         const redirect = router.query.redirect as string;
         router.push(redirect && redirect !== '/login' ? redirect : "/kingdom");
@@ -54,18 +43,7 @@ export default function LoginPage() {
         password: form.password
       });
 
-      // Store user session
-      if (typeof window !== "undefined") {
-        localStorage.setItem("isSignedIn", "true");
-        localStorage.removeItem("isAdmin");
-        localStorage.setItem("userId", String(response.user.id));
-        localStorage.setItem("userSession", JSON.stringify({
-          user: response.user,
-          sessionId: response.session?.sessionId || '',
-        }));
-      }
-
-      setUser({ ...response.user, sessionId: response.session?.sessionId || '' });
+      setUser({ ...response.user, sessionId: `client-${response.user.id}` });
       setIsAuthenticated(true);
       
       // Update activity tracker

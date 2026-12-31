@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
+import { requireAdmin } from '@/lib/session';
 
 interface Supplier {
   id: string;
@@ -20,6 +21,9 @@ interface Supplier {
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const session = await requireAdmin(req, res);
+  if (!session) return;
+
   if (req.method === 'GET') {
     try {
       const suppliers = await db.getAllSuppliers();

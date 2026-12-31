@@ -15,6 +15,9 @@ import { SocialPostsStorage, SocialPost } from '@/utils/socialPostsStorage';
 import OnlineStatus from '@/components/OnlineStatus';
 import { useOnlineUsers } from '@/hooks/useOnlineUsers';
 import { Shield, Award, Star, TrendingUp, Users as UsersIcon, Heart, MessageCircle, Share2, Zap, Eye, Target, Clock, Activity, ChevronDown, ExternalLink } from "lucide-react";
+import AvatarEffects, { AvatarEffectType } from '@/components/effects/AvatarEffects';
+import ProfileEffects, { ProfileEffectType } from '@/components/effects/ProfileEffects';
+import { DisplayNameFont, DisplayNameEffect, getDisplayNameClasses, getDisplayNameStyle } from '@/lib/displayNameStyles';
 
 interface UserProfile {
   id: number;
@@ -29,6 +32,12 @@ interface UserProfile {
   titles: string[];
   badges: string[];
   links: { name: string; url: string }[];
+  avatarEffect?: AvatarEffectType;
+  profileEffect?: ProfileEffectType;
+  displayNameFont?: DisplayNameFont;
+  displayNameEffect?: DisplayNameEffect;
+  displayNameColor?: string;
+  displayNameColorSecondary?: string;
   stats: {
     totalPledges: number;
     totalVotes: number;
@@ -382,141 +391,66 @@ export default function UserProfilePage() {
       setLoading(true);
       let foundProfile = null;
       
-      // 1. First, search localStorage for matching slug (user-created profiles)
-      const allKeys = Object.keys(localStorage).filter(
-        (key) => key.startsWith("user_") && key.endsWith("_profile")
-      );
-      
-      for (const key of allKeys) {
-        try {
-          const userProfile = JSON.parse(localStorage.getItem(key) || "{}");
-          if (!userProfile.username) continue;
-          
-          const usernameSlug = userProfile.username
-            .toLowerCase()
-            .replace(/[^a-z0-9]/g, "-")
-            .replace(/-+/g, "-")
-            .replace(/^-|-$/g, "");
+      // Fetch user from API database
+      try {
+        console.log(`🔍 Fetching profile from API for slug: ${slug}`);
+        const response = await fetch('/api/users');
+        if (response.ok) {
+          const data = await response.json();
+          if (data.users && Array.isArray(data.users)) {
+            const user = data.users.find((u: any) => {
+              const userSlug = u.username
+                .toLowerCase()
+                .replace(/[^a-z0-9]/g, "-")
+                .replace(/-+/g, "-")
+                .replace(/^-|-$/g, "");
+              return userSlug === slug;
+            });
             
-          if (usernameSlug === slug) {
-            foundProfile = userProfile;
-            break;
-          }
-        } catch (error) {
-          console.error("Error parsing profile:", error);
-        }
-      }
-      
-      // 2. If not found in localStorage, check API database
-      if (!foundProfile) {
-        try {
-          console.log(`🔍 Profile not in localStorage, checking API for slug: ${slug}`);
-          const response = await fetch('/api/users');
-          if (response.ok) {
-            const data = await response.json();
-            if (data.users && Array.isArray(data.users)) {
-              const user = data.users.find((u: any) => {
-                const userSlug = u.username
-                  .toLowerCase()
-                  .replace(/[^a-z0-9]/g, "-")
-                  .replace(/-+/g, "-")
-                  .replace(/^-|-$/g, "");
-                return userSlug === slug;
-              });
-              
-              if (user) {
-                console.log(`✅ Found user in API database: ${user.username}`);
-                // Build profile from API data
-                foundProfile = {
-                  id: user.id,
-                  username: user.username,
-                  email: user.email,
-                  bio: user.bio || "",
-                  avatar: user.avatar || null,
-                  banner: user.banner || null,
-                  tier: user.tier || "New Member",
-                  guildTokens: user.guildCoins || user.guildTokens || 0,
-                  joinedDate: user.joinDate || user.createdAt?.split('T')[0] || new Date().toISOString().split('T')[0],
-                  titles: user.titles || [],
-                  badges: user.badges || [],
-                  links: user.links || [],
-                  stats: {
-                    totalPledges: user.totalPledges || 0,
-                    totalVotes: user.totalVotes || 0,
-                    dropsJoined: user.dropsJoined || 0,
-                    followers: user.followers || 0,
-                    following: user.following || 0
-                  }
-                };
-              }
+            if (user) {
+              console.log(`✅ Found user in API database: ${user.username}`);
+              // Build profile from API data
+              foundProfile = {
+                id: user.id,
+                username: user.username,
+                email: user.email,
+                bio: user.bio || "",
+                avatar: user.avatar || null,
+                banner: user.banner || null,
+                tier: user.tier || "New Member",
+                guildTokens: user.guildCoins || user.guildTokens || 0,
+                joinedDate: user.joinDate || user.createdAt?.split('T')[0] || new Date().toISOString().split('T')[0],
+                titles: user.titles || [],
+                badges: user.badges || [],
+                links: user.links || [],
+                avatarEffect: user.avatarEffect,
+                profileEffect: user.profileEffect,
+                displayNameFont: user.displayNameFont,
+                displayNameEffect: user.displayNameEffect,
+                displayNameColor: user.displayNameColor,
+                displayNameColorSecondary: user.displayNameColorSecondary,
+                stats: {
+                  totalPledges: user.totalPledges || 0,
+                  totalVotes: user.totalVotes || 0,
+                  dropsJoined: user.dropsJoined || 0,
+                  followers: user.followers || 0,
+                  following: user.following || 0
+                }
+              };
             }
           }
-        } catch (apiError) {
-          console.error('❌ Error fetching from API:', apiError);
         }
+      } catch (apiError) {
+        console.error('❌ Error fetching from API:', apiError);
       }
       
-      // 3. If profile found (from either source), enhance and display it
+      // If profile found, display it
       if (foundProfile) {
-        // Enhance profile with calculated stats FROM USERSTORAGE (source of truth)
-        const stats = UserStorage.calculateUserStats(foundProfile.id);
-        const walletBalance = UserStorage.getUserWalletBalance(foundProfile.id);
-        const guildCoins = UserStorage.getUserGuildCoins(foundProfile.id);
+        console.log(`📊 Profile loaded for ${foundProfile.username}`);
         
-        console.log(`📊 Profile stats for ${foundProfile.username}:`, {
-          followers: stats.followers,
-          following: stats.following,
-          source: 'UserStorage.calculateUserStats'
-        });
-        
-        const enhancedProfile = {
-          ...foundProfile,
-          stats,  // This OVERWRITES any API stats with localStorage data
-          walletBalance,
-          guildCoins
-        };
-        
-        setProfile(enhancedProfile);
+        setProfile(foundProfile);
         setIsOwnProfile(currentUser?.id === foundProfile.id);
-        setEditForm(enhancedProfile);
-        
-        // Increment profile views (only for non-own profiles and only once per session)
-        // IMPORTANT: We need to determine if this is the user's own profile
-        // Check multiple sources to be absolutely sure:
-        let isOwner = false;
-        
-        // 1. Check if currentUser is loaded and matches
-        if (currentUser?.id === foundProfile.id) {
-          isOwner = true;
-        }
-        
-        // 2. Also check localStorage for the logged-in user's ID
-        // This covers the case where currentUser hasn't loaded yet
-        try {
-          const currentUserId = localStorage.getItem('currentUserId');
-          if (currentUserId && parseInt(currentUserId) === foundProfile.id) {
-            isOwner = true;
-          }
-        } catch (error) {
-          // Ignore parsing errors
-        }
-        
-        // Only count view if this is NOT the user's own profile
-        if (!isOwner) {
-          // Check if we've already counted a view for this profile in this session
-          const viewKey = `profile_view_${foundProfile.id}`;
-          const lastViewTime = sessionStorage.getItem(viewKey);
-          const now = Date.now();
-          
-          // Only count if:
-          // 1. Never viewed before in this session (lastViewTime is null)
-          // 2. Or it's been more than 30 minutes since last view (1800000 ms)
-          if (!lastViewTime || (now - parseInt(lastViewTime)) > 1800000) {
-            UserStorage.incrementProfileViews(foundProfile.id);
-            sessionStorage.setItem(viewKey, now.toString());
-            hasCountedView.current = true;
-          }
-        }
+        setEditForm(foundProfile);
       }
       
       setLoading(false);
@@ -1223,54 +1157,55 @@ export default function UserProfilePage() {
             <div className="flex flex-col lg:flex-row items-start gap-4 sm:gap-6">
               {/* Compact Avatar Section */}
               <div className="relative flex-shrink-0 group mx-auto lg:mx-0">
-                <div 
-                  ref={avatarRef}
-                  className={`w-24 h-24 sm:w-32 sm:h-32 rounded-2xl border-3 border-yellow-400/40 overflow-hidden bg-gradient-to-br from-zinc-800 via-zinc-900 to-black shadow-xl ring-2 ring-yellow-400/10 group-hover:ring-yellow-400/30 transition-all flex items-center justify-center relative ${isEditingAvatar ? 'ring-4 ring-yellow-400' : ''}`}
-                  onMouseDown={handleAvatarMouseDown}
-                  onMouseMove={handleAvatarMouseMove}
-                  onMouseUp={handleAvatarMouseUp}
-                  onMouseLeave={handleAvatarMouseUp}
-                  onWheel={handleAvatarWheel}
-                  style={isEditingAvatar ? { touchAction: 'none' } : {}}
-                >
-                  {(() => {
-                    const avatarSrc = (isEditing ? editForm.avatar : profile?.avatar) || "/Icons/New Member.png";
-                    const isDataUrl = avatarSrc.startsWith('data:');
-                    const isEditingThis = isEditing && isEditingAvatar && isDataUrl;
-                    
-                    return isDataUrl ? (
-                      <img
-                        src={avatarSrc}
-                        alt={profile?.username || "Profile"}
-                        className={isEditingThis ? 'cursor-move select-none' : 'w-full h-full object-contain group-hover:scale-110 transition-transform duration-300'}
-                        draggable={false}
-                        style={isEditingThis ? {
-                          transform: `translate(${avatarPosition.x}px, ${avatarPosition.y}px) scale(${avatarScale})`,
-                          transformOrigin: 'center center',
-                          willChange: 'transform',
-                          pointerEvents: 'none',
-                          userSelect: 'none'
-                        } : {}}
-                        onError={(e) => {
-                          const target = e.target as HTMLImageElement;
-                          target.src = "/Icons/New Member.png";
-                        }}
-                      />
-                    ) : (
-                      <Image
-                        src={avatarSrc}
-                        alt={profile?.username || "Profile"}
-                        width={128}
-                        height={128}
-                        className="w-full h-full object-contain group-hover:scale-110 transition-transform duration-300"
-                        priority
-                        onError={(e) => {
-                          const target = e.target as HTMLImageElement;
-                          target.src = "/Icons/New Member.png";
-                        }}
-                      />
-                    );
-                  })()}
+                <AvatarEffects effect={profile?.avatarEffect || 'none'}>
+                  <div 
+                    ref={avatarRef}
+                    className={`w-24 h-24 sm:w-32 sm:h-32 rounded-2xl border-3 border-yellow-400/40 overflow-hidden bg-gradient-to-br from-zinc-800 via-zinc-900 to-black shadow-xl ring-2 ring-yellow-400/10 group-hover:ring-yellow-400/30 transition-all flex items-center justify-center relative ${isEditingAvatar ? 'ring-4 ring-yellow-400' : ''}`}
+                    onMouseDown={handleAvatarMouseDown}
+                    onMouseMove={handleAvatarMouseMove}
+                    onMouseUp={handleAvatarMouseUp}
+                    onMouseLeave={handleAvatarMouseUp}
+                    onWheel={handleAvatarWheel}
+                    style={isEditingAvatar ? { touchAction: 'none' } : {}}
+                  >
+                    {(() => {
+                      const avatarSrc = (isEditing ? editForm.avatar : profile?.avatar) || "/Icons/New Member.png";
+                      const isDataUrl = avatarSrc.startsWith('data:');
+                      const isEditingThis = isEditing && isEditingAvatar && isDataUrl;
+                      
+                      return isDataUrl ? (
+                        <img
+                          src={avatarSrc}
+                          alt={profile?.username || "Profile"}
+                          className={isEditingThis ? 'cursor-move select-none' : 'w-full h-full object-contain group-hover:scale-110 transition-transform duration-300'}
+                          draggable={false}
+                          style={isEditingThis ? {
+                            transform: `translate(${avatarPosition.x}px, ${avatarPosition.y}px) scale(${avatarScale})`,
+                            transformOrigin: 'center center',
+                            willChange: 'transform',
+                            pointerEvents: 'none',
+                            userSelect: 'none'
+                          } : {}}
+                          onError={(e) => {
+                            const target = e.target as HTMLImageElement;
+                            target.src = "/Icons/New Member.png";
+                          }}
+                        />
+                      ) : (
+                        <Image
+                          src={avatarSrc}
+                          alt={profile?.username || "Profile"}
+                          width={128}
+                          height={128}
+                          className="w-full h-full object-contain group-hover:scale-110 transition-transform duration-300"
+                          priority
+                          onError={(e) => {
+                            const target = e.target as HTMLImageElement;
+                            target.src = "/Icons/New Member.png";
+                          }}
+                        />
+                      );
+                    })()}
                   
                   {/* Grid Overlay for Avatar Editing */}
                   {isEditingAvatar && isEditing && (
@@ -1289,6 +1224,7 @@ export default function UserProfilePage() {
                     </div>
                   )}
                 </div>
+                </AvatarEffects>
                 
                 {/* Avatar Change Button */}
                 {isOwnProfile && isEditing && !isEditingAvatar && (
@@ -1381,7 +1317,18 @@ export default function UserProfilePage() {
               <div className="flex-1 min-w-0 text-center lg:text-left">
                 <div className="flex flex-col gap-3 sm:gap-4 mb-4">
                   <div className="flex-1">
-                    <h1 className="text-2xl sm:text-3xl font-bold bg-gradient-to-r from-yellow-400 to-yellow-600 bg-clip-text text-transparent mb-3 break-words">
+                    <h1 
+                      className={`text-2xl sm:text-3xl font-bold mb-3 break-words ${getDisplayNameClasses(
+                        profile?.displayNameFont || 'gg-sans',
+                        profile?.displayNameEffect || 'solid',
+                        profile?.displayNameColor || '#ffffff'
+                      )}`}
+                      style={getDisplayNameStyle(
+                        profile?.displayNameColor || '#ffffff',
+                        profile?.displayNameEffect || 'solid',
+                        profile?.displayNameColorSecondary || '#000000'
+                      )}
+                    >
                       {profile.username}
                     </h1>
                       {/* Compact Stats Bar */}

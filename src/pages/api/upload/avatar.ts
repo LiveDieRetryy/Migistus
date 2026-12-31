@@ -4,6 +4,7 @@ import formidable from 'formidable';
 import fs from 'fs';
 import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
+import { isOwnedProfileBlobUrl } from '@/lib/blob';
 
 export const config = {
   api: {
@@ -53,7 +54,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
 
     // Delete old avatar from Vercel Blob if it exists and is a blob URL
-    if (oldAvatarUrl && oldAvatarUrl.includes('blob.vercel-storage.com')) {
+    if (isOwnedProfileBlobUrl(oldAvatarUrl, session.userId, 'avatars')) {
       try {
         await del(oldAvatarUrl);
         console.log('✅ Deleted old avatar:', oldAvatarUrl);

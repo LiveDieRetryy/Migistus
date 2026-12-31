@@ -14,6 +14,7 @@ import OnlineStatus from "@/components/OnlineStatus";
 import { useSocket } from '@/hooks/useSocket';
 import PlayerCard from '@/components/PlayerCard';
 import AvatarEffects, { AvatarEffectType } from '@/components/effects/AvatarEffects';
+import { DisplayNameFont, DisplayNameEffect, getDisplayNameClasses, getDisplayNameStyle } from '@/lib/displayNameStyles';
 
 interface User {
   id: number;
@@ -75,10 +76,28 @@ export default function CommunityPage() {
   const router = useRouter();
   const { user, isAuthenticated } = useAuth();
   const { on, off } = useSocket();
-  const [activeTab, setActiveTab] = useState<'feed' | 'members' | 'suppliers'>('feed');
+  
+  // Initialize activeTab from localStorage or default to 'feed'
+  const [activeTab, setActiveTab] = useState<'feed' | 'members' | 'suppliers'>(() => {
+    if (typeof window !== 'undefined') {
+      const savedTab = localStorage.getItem('communityActiveTab');
+      if (savedTab === 'feed' || savedTab === 'members' || savedTab === 'suppliers') {
+        return savedTab;
+      }
+    }
+    return 'feed';
+  });
+  
   const [feedFilter, setFeedFilter] = useState<'personal' | 'local' | 'worldwide'>('personal');
 
-  // Check for tab query parameter on mount
+  // Save active tab to localStorage whenever it changes
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('communityActiveTab', activeTab);
+    }
+  }, [activeTab]);
+
+  // Check for tab query parameter on mount (override localStorage)
   useEffect(() => {
     if (router.query.tab === 'suppliers') {
       setActiveTab('suppliers');
@@ -425,6 +444,11 @@ export default function CommunityPage() {
                   email: u.email,
                   tier: u.tier || "New Member",
                   avatar: u.avatar || null,
+                  avatarEffect: u.avatarEffect,
+                  displayNameFont: u.displayNameFont,
+                  displayNameEffect: u.displayNameEffect,
+                  displayNameColor: u.displayNameColor,
+                  displayNameColorSecondary: u.displayNameColorSecondary,
                   bio: u.bio || "",
                   joinedDate: u.joinDate || u.createdAt?.split('T')[0] || new Date().toISOString().split('T')[0],
                   stats: {
@@ -497,6 +521,11 @@ export default function CommunityPage() {
                 email: u.email,
                 tier: u.tier || 'Initiate',
                 avatar: u.avatar,
+                avatarEffect: u.avatarEffect,
+                displayNameFont: u.displayNameFont,
+                displayNameEffect: u.displayNameEffect,
+                displayNameColor: u.displayNameColor,
+                displayNameColorSecondary: u.displayNameColorSecondary,
                 bio: u.bio,
                 joinedDate: u.created_at,
                 country: u.country,
@@ -731,6 +760,11 @@ export default function CommunityPage() {
                   email: u.email,
                   tier: u.tier || "New Member",
                   avatar: u.avatar || null,
+                  avatarEffect: u.avatarEffect,
+                  displayNameFont: u.displayNameFont,
+                  displayNameEffect: u.displayNameEffect,
+                  displayNameColor: u.displayNameColor,
+                  displayNameColorSecondary: u.displayNameColorSecondary,
                   bio: u.bio || "",
                   joinedDate: u.joinDate || u.createdAt?.split('T')[0] || new Date().toISOString().split('T')[0],
                   stats: {
@@ -1436,12 +1470,14 @@ export default function CommunityPage() {
 
   const getTierColor = (tier: string = 'Initiate') => {
     switch (tier) {
+      case 'Admin':
+        return 'text-yellow-500';
       case 'MIGISTUS':
-        return 'text-yellow-400';
-      case 'Guild':
         return 'text-purple-400';
-      case 'Initiate':
+      case 'Guild':
         return 'text-blue-400';
+      case 'Initiate':
+        return 'text-zinc-400';
       default:
         return 'text-zinc-400';
     }
@@ -1449,12 +1485,14 @@ export default function CommunityPage() {
 
   const getTierEmoji = (tier: string = 'Initiate') => {
     switch (tier) {
+      case 'Admin':
+        return '👑';
       case 'MIGISTUS':
         return '👑';
       case 'Guild':
-        return '⚔️';
-      case 'Initiate':
         return '🛡️';
+      case 'Initiate':
+        return '👤';
       default:
         return '👤';
     }
@@ -1948,7 +1986,23 @@ export default function CommunityPage() {
                       })
                       .slice(0, 20) // Show first 20 results
                       .map((member) => (
-                        <div key={member.id} className="group flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 p-4 sm:p-5 bg-gradient-to-r from-zinc-800/50 to-zinc-900/50 border border-zinc-700 rounded-2xl hover:border-green-500/50 transition-all duration-300 hover:scale-[1.01] sm:hover:scale-[1.02] hover:shadow-lg hover:shadow-green-500/10">                          <div className="flex items-center space-x-3 sm:space-x-4 w-full sm:w-auto">
+                        <div 
+                          key={member.id} 
+                          className="group flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 p-4 sm:p-5 bg-gradient-to-r from-zinc-800/50 to-zinc-900/50 border border-zinc-700 rounded-2xl hover:border-green-500/50 transition-all duration-300 hover:scale-[1.01] sm:hover:scale-[1.02] hover:shadow-lg hover:shadow-green-500/10 cursor-pointer"
+                          onClick={(e) => {
+                            // Don't open player card if clicking on buttons/links
+                            const target = e.target as HTMLElement;
+                            if (target.tagName === 'BUTTON' || target.tagName === 'A' || target.closest('button') || target.closest('a')) {
+                              return;
+                            }
+                            setPlayerCardUser({
+                              userId: member.id,
+                              username: member.username,
+                              position: { x: e.clientX + 10, y: e.clientY - 100 }
+                            });
+                          }}
+                        >
+                          <div className="flex items-center space-x-3 sm:space-x-4 w-full sm:w-auto">
                             <div className="relative flex-shrink-0">
                               {/* Add padding to allow glow effects to show */}
                               <div className="w-12 h-12 sm:w-14 sm:h-14 p-1">
@@ -1965,13 +2019,6 @@ export default function CommunityPage() {
                                         target.src = "/Icons/New Member.png";
                                       }}
                                     />
-                                    {/* Tier Badge */}
-                                    <div className={`absolute -bottom-0.5 sm:-bottom-1 -right-0.5 sm:-right-1 w-4 h-4 sm:w-5 sm:h-5 rounded-full border-2 border-zinc-800 flex items-center justify-center ${
-                                      member.tier === 'MIGISTUS' ? 'bg-yellow-500' :
-                                      member.tier === 'Guild' ? 'bg-purple-500' : 'bg-blue-500'
-                                    }`}>
-                                      <Award className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-white" />
-                                    </div>
                                   </div>
                                 </AvatarEffects>
                               </div>
@@ -1979,16 +2026,16 @@ export default function CommunityPage() {
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-1.5 sm:gap-2">
                                 <h3 
-                                  className="font-bold text-white text-base sm:text-lg group-hover:text-green-400 transition-colors truncate cursor-pointer hover:underline"
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    setPlayerCardUser({
-                                      userId: member.id,
-                                      username: member.username,
-                                      position: { x: e.clientX + 10, y: e.clientY - 100 }
-                                    });
-                                  }}
+                                  className={`font-bold text-base sm:text-lg group-hover:text-green-400 transition-colors overflow-visible ${getDisplayNameClasses(
+                                    (member as any).displayNameFont || 'gg-sans',
+                                    (member as any).displayNameEffect || 'solid',
+                                    (member as any).displayNameColor || '#ffffff'
+                                  )}`}
+                                  style={getDisplayNameStyle(
+                                    (member as any).displayNameColor || '#ffffff',
+                                    (member as any).displayNameEffect || 'solid',
+                                    (member as any).displayNameColorSecondary || '#000000'
+                                  )}
                                 >
                                   {member.username}
                                 </h3>

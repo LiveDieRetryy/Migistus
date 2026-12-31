@@ -3,7 +3,11 @@
  * Quick test to verify database connection and setup
  */
 
+import dotenv from 'dotenv';
+import path from 'path';
 import { sql } from '@vercel/postgres';
+
+dotenv.config({ path: path.join(process.cwd(), '.env.local') });
 
 async function testConnection() {
   console.log('🔍 Testing database connection...\n');

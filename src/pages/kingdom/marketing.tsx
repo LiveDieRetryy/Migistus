@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import Head from 'next/head';
 import DashboardLayout from '@/components/DashboardLayout';
 import { useRouter } from 'next/router';
+import EmailTemplateBuilder from '@/components/admin/EmailTemplateBuilder';
 
 interface EmailCampaign {
   id: string;
@@ -24,6 +25,7 @@ interface MarketingStats {
 export default function KingdomMarketing() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'campaigns' | 'templates'>('campaigns');
   const [campaigns, setCampaigns] = useState<EmailCampaign[]>([]);
   const [stats, setStats] = useState<MarketingStats>({
     optedInUsers: 0,
@@ -39,15 +41,8 @@ export default function KingdomMarketing() {
   const [showCreateForm, setShowCreateForm] = useState(false);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isAdmin = localStorage.getItem("isAdmin") === "true";
-      if (!isAdmin) {
-        router.replace("/admin-login");
-      } else {
-        setLoading(false);
-        loadMarketingData();
-      }
-    }
+    setLoading(false);
+    loadMarketingData();
   }, [router]);
 
   const loadMarketingData = async () => {
@@ -127,9 +122,36 @@ export default function KingdomMarketing() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-[#FFD700] mb-2">📧 Royal Marketing</h1>
-          <p className="text-zinc-400">Communicate with your subjects through email campaigns</p>
+          <p className="text-zinc-400">Communicate with your subjects through email campaigns and templates</p>
         </div>
 
+        {/* Tab Navigation */}
+        <div className="flex gap-4 mb-8 border-b border-zinc-700">
+          <button
+            onClick={() => setActiveTab('campaigns')}
+            className={`px-6 py-3 font-semibold transition ${
+              activeTab === 'campaigns'
+                ? 'text-yellow-400 border-b-2 border-yellow-400'
+                : 'text-zinc-400 hover:text-zinc-300'
+            }`}
+          >
+            📬 Campaigns
+          </button>
+          <button
+            onClick={() => setActiveTab('templates')}
+            className={`px-6 py-3 font-semibold transition ${
+              activeTab === 'templates'
+                ? 'text-yellow-400 border-b-2 border-yellow-400'
+                : 'text-zinc-400 hover:text-zinc-300'
+            }`}
+          >
+            📧 Email Templates
+          </button>
+        </div>
+
+        {/* Campaigns Tab */}
+        {activeTab === 'campaigns' && (
+          <>
         {/* Marketing Stats */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
           <div className="bg-zinc-900 border border-yellow-500 rounded-lg p-6">
@@ -278,6 +300,13 @@ export default function KingdomMarketing() {
             )}
           </div>
         </div>
+        </>
+        )}
+
+        {/* Templates Tab */}
+        {activeTab === 'templates' && (
+          <EmailTemplateBuilder />
+        )}
       </div>
     </DashboardLayout>
   );

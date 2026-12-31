@@ -1,5 +1,6 @@
-import { sql } from '@vercel/postgres';
+import { createClient, sql } from '@vercel/postgres';
 import bcrypt from 'bcryptjs';
+import { RefundValidationError, validateRefundAmount } from '@/lib/refunds';
 
 // Database helper functions for production
 export const db = {
@@ -98,6 +99,10 @@ export const db = {
     if (data.tier !== undefined) updateFields.tier = data.tier;
     if (data.firstName !== undefined) updateFields.first_name = data.firstName;
     if (data.lastName !== undefined) updateFields.last_name = data.lastName;
+    if (data.country !== undefined) updateFields.country = data.country;
+    if (data.state !== undefined) updateFields.state = data.state;
+    if (data.city !== undefined) updateFields.city = data.city;
+    if (data.phoneNumber !== undefined) updateFields.phone_number = data.phoneNumber;
     if (data.banned !== undefined) updateFields.banned = data.banned;
     if (data.mutedUntil !== undefined) updateFields.muted_until = data.mutedUntil;
     if (data.isActive !== undefined) updateFields.is_active = data.isActive;
@@ -108,6 +113,7 @@ export const db = {
     if (data.stripeSubscriptionId !== undefined) updateFields.stripe_subscription_id = data.stripeSubscriptionId;
     if (data.stripeSubscriptionStatus !== undefined) updateFields.stripe_subscription_status = data.stripeSubscriptionStatus;
     if (data.subscriptionCurrentPeriodEnd !== undefined) updateFields.subscription_current_period_end = data.subscriptionCurrentPeriodEnd;
+    if (data.passwordHash !== undefined) updateFields.password_hash = data.passwordHash;
     
     // If no fields to update, just return the existing user
     if (Object.keys(updateFields).length === 0) {
@@ -124,6 +130,10 @@ export const db = {
         tier = COALESCE(${updateFields.tier || null}, tier),
         first_name = COALESCE(${updateFields.first_name || null}, first_name),
         last_name = COALESCE(${updateFields.last_name || null}, last_name),
+        country = COALESCE(${updateFields.country || null}, country),
+        state = COALESCE(${updateFields.state || null}, state),
+        city = COALESCE(${updateFields.city || null}, city),
+        phone_number = COALESCE(${updateFields.phone_number || null}, phone_number),
         banned = COALESCE(${updateFields.banned !== undefined ? updateFields.banned : null}, banned),
         muted_until = COALESCE(${updateFields.muted_until || null}, muted_until),
         is_active = COALESCE(${updateFields.is_active !== undefined ? updateFields.is_active : null}, is_active),
@@ -134,6 +144,7 @@ export const db = {
         stripe_subscription_id = COALESCE(${updateFields.stripe_subscription_id !== undefined ? updateFields.stripe_subscription_id : null}, stripe_subscription_id),
         stripe_subscription_status = COALESCE(${updateFields.stripe_subscription_status !== undefined ? updateFields.stripe_subscription_status : null}, stripe_subscription_status),
         subscription_current_period_end = COALESCE(${updateFields.subscription_current_period_end !== undefined ? updateFields.subscription_current_period_end : null}, subscription_current_period_end),
+        password_hash = COALESCE(${updateFields.password_hash || null}, password_hash),
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ${id}
       RETURNING *
@@ -173,6 +184,16 @@ export const db = {
       RETURNING *
     `;
     return result.rows[0];
+  },
+
+  async extendSession(sessionId: string, expiresAt: Date) {
+    const result = await sql`
+      UPDATE sessions
+      SET expires_at = ${expiresAt.toISOString()}, last_active = CURRENT_TIMESTAMP
+      WHERE session_id = ${sessionId}
+      RETURNING *
+    `;
+    return result.rows[0] || null;
   },
 
   async getSession(sessionId: string) {
@@ -588,15 +609,26 @@ export const db = {
   },
 
   async updateStaffPick(productId: number, data: { reason?: string; featuredUntil?: string }) {
-    const updates = [];
-    if (data.reason !== undefined) updates.push(`reason = '${data.reason}'`);
-    if (data.featuredUntil !== undefined) updates.push(`featured_until = '${data.featuredUntil}'`);
-    
+    const updates: string[] = [];
+    const values: any[] = [];
+    let paramIndex = 1;
+
+    if (data.reason !== undefined) {
+      updates.push(`reason = $${paramIndex++}`);
+      values.push(data.reason);
+    }
+    if (data.featuredUntil !== undefined) {
+      updates.push(`featured_until = $${paramIndex++}`);
+      values.push(data.featuredUntil);
+    }
+
     if (updates.length === 0) return null;
 
-    const result = await sql.query(
-      `UPDATE staff_picks SET ${updates.join(', ')} WHERE product_id = ${productId} RETURNING *`
-    );
+    updates.push('updated_at = CURRENT_TIMESTAMP');
+    values.push(productId);
+
+    const query = `UPDATE staff_picks SET ${updates.join(', ')} WHERE product_id = $${paramIndex} RETURNING *`;
+    const result = await sql.query(query, values);
     return result.rows[0];
   },
 
@@ -1310,10 +1342,17 @@ export const db = {
     if (existing) {
       const updates: string[] = [];
       const values: any[] = [];
-      
+      const allowedFields = [
+        'email_enabled', 'push_enabled', 'sms_enabled', 'notify_on_votes',
+        'notify_on_comments', 'notify_on_follows', 'notify_on_messages',
+        'notify_on_product_updates', 'notify_on_orders', 'quiet_hours_start', 'quiet_hours_end'
+      ];
+
       Object.entries(preferences).forEach(([key, value]) => {
         if (value !== undefined) {
-          updates.push(`${key.replace(/([A-Z])/g, '_$1').toLowerCase()} = $${updates.length + 1}`);
+          const dbField = key.replace(/([A-Z])/g, '_$1').toLowerCase();
+          if (!allowedFields.includes(dbField)) return;
+          updates.push(`${dbField} = $${updates.length + 1}`);
           values.push(value);
         }
       });
@@ -1322,7 +1361,7 @@ export const db = {
 
       const query = `UPDATE notification_preferences SET ${updates.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE user_id = $${updates.length + 1} RETURNING *`;
       values.push(userId);
-      
+
       const result = await sql.query(query, values);
       return result.rows[0];
     } else {
@@ -1593,6 +1632,10 @@ export const db = {
     isInvisible: boolean;
     avatarEffect: string;
     profileEffect: string;
+    displayNameFont: string;
+    displayNameEffect: string;
+    displayNameColor: string;
+    displayNameColorSecondary: string;
   }>) {
     const updates: string[] = [];
     const values: any[] = [userId];
@@ -1633,6 +1676,22 @@ export const db = {
     if (data.profileEffect !== undefined) {
       updates.push(`profile_effect = $${paramIndex++}`);
       values.push(data.profileEffect);
+    }
+    if (data.displayNameFont !== undefined) {
+      updates.push(`display_name_font = $${paramIndex++}`);
+      values.push(data.displayNameFont);
+    }
+    if (data.displayNameEffect !== undefined) {
+      updates.push(`display_name_effect = $${paramIndex++}`);
+      values.push(data.displayNameEffect);
+    }
+    if (data.displayNameColor !== undefined) {
+      updates.push(`display_name_color = $${paramIndex++}`);
+      values.push(data.displayNameColor);
+    }
+    if (data.displayNameColorSecondary !== undefined) {
+      updates.push(`display_name_color_secondary = $${paramIndex++}`);
+      values.push(data.displayNameColorSecondary);
     }
 
     if (updates.length === 0) return null;
@@ -2239,7 +2298,7 @@ export const db = {
   },
 
   // Supplier Applications
-  async createSupplierApplication(userId: number, data: {
+  async createSupplierApplication(userId: number | null, data: {
     companyName: string;
     email: string;
     phone?: string;
@@ -2811,23 +2870,63 @@ export const db = {
     }
   },
 
-  async updateReviewHelpful(reviewId: number, helpful: boolean) {
-    if (helpful) {
-      const result = await sql`
-        UPDATE product_reviews 
-        SET helpful_count = helpful_count + 1
-        WHERE id = ${reviewId}
-        RETURNING *
-      `;
-      return result.rows[0];
-    } else {
-      const result = await sql`
-        UPDATE product_reviews 
-        SET not_helpful_count = not_helpful_count + 1
-        WHERE id = ${reviewId}
-        RETURNING *
-      `;
-      return result.rows[0];
+  async updateReviewHelpful(reviewId: number, userId: number, helpful: boolean) {
+    const client = createClient();
+    await client.connect();
+
+    try {
+      await client.query('BEGIN');
+      const review = await client.query(
+        'SELECT id FROM product_reviews WHERE id = $1 FOR UPDATE',
+        [reviewId]
+      );
+      if (review.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+
+      const existing = await client.query(
+        'SELECT is_helpful FROM review_helpful WHERE review_id = $1 AND user_id = $2',
+        [reviewId, userId]
+      );
+
+      if (existing.rows[0]?.is_helpful === helpful) {
+        await client.query(
+          'DELETE FROM review_helpful WHERE review_id = $1 AND user_id = $2',
+          [reviewId, userId]
+        );
+      } else {
+        await client.query(
+          `INSERT INTO review_helpful (review_id, user_id, is_helpful)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (review_id, user_id)
+           DO UPDATE SET is_helpful = EXCLUDED.is_helpful`,
+          [reviewId, userId, helpful]
+        );
+      }
+
+      const updated = await client.query(
+        `UPDATE product_reviews
+         SET helpful_count = (
+               SELECT COUNT(*) FROM review_helpful
+               WHERE review_id = $1 AND is_helpful = true
+             ),
+             not_helpful_count = (
+               SELECT COUNT(*) FROM review_helpful
+               WHERE review_id = $1 AND is_helpful = false
+             )
+         WHERE id = $1
+         RETURNING *`,
+        [reviewId]
+      );
+
+      await client.query('COMMIT');
+      return updated.rows[0] || null;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
     }
   },
 
@@ -2900,6 +2999,102 @@ export const db = {
     }
     
     return order;
+  },
+
+  async createWalletOrder(userId: number, data: {
+    orderNumber: string;
+    totalAmount: number;
+    items: Array<{
+      productId: number;
+      productName: string;
+      productImage?: string;
+      quantity: number;
+      unitPrice: number;
+      totalPrice: number;
+    }>;
+    shippingAddress?: any;
+    billingAddress?: any;
+    notes?: string;
+  }) {
+    const client = createClient();
+    await client.connect();
+
+    try {
+      await client.query('BEGIN');
+      const walletResult = await client.query(
+        'SELECT wallet FROM users WHERE id = $1 FOR UPDATE',
+        [userId]
+      );
+      const currentBalance = Number(walletResult.rows[0]?.wallet || 0);
+
+      if (currentBalance < data.totalAmount) {
+        throw new Error('Insufficient funds');
+      }
+
+      const orderResult = await client.query(
+        `INSERT INTO orders (
+          user_id, order_number, total_amount, currency, payment_method,
+          payment_status, shipping_address, billing_address, items, notes
+        ) VALUES ($1, $2, $3, 'USD', 'wallet', 'paid', $4, $5, $6, $7)
+        RETURNING *`,
+        [
+          userId,
+          data.orderNumber,
+          data.totalAmount,
+          JSON.stringify(data.shippingAddress || {}),
+          JSON.stringify(data.billingAddress || {}),
+          JSON.stringify(data.items),
+          data.notes || null,
+        ]
+      );
+      const order = orderResult.rows[0];
+
+      for (const item of data.items) {
+        await client.query(
+          `INSERT INTO order_items (
+            order_id, product_id, product_name, product_image,
+            quantity, unit_price, total_price
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            order.id,
+            item.productId,
+            item.productName,
+            item.productImage || null,
+            item.quantity,
+            item.unitPrice,
+            item.totalPrice,
+          ]
+        );
+      }
+
+      const newBalance = currentBalance - data.totalAmount;
+      await client.query(
+        'UPDATE users SET wallet = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
+        [newBalance, userId]
+      );
+      await client.query(
+        `INSERT INTO wallet_transactions (
+          user_id, amount, transaction_type, description, balance_after,
+          related_order_id, metadata
+        ) VALUES ($1, $2, 'purchase', $3, $4, $5, $6)`,
+        [
+          userId,
+          -data.totalAmount,
+          `Order ${data.orderNumber}`,
+          newBalance,
+          order.id,
+          JSON.stringify({ orderNumber: data.orderNumber, itemCount: data.items.length }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return order;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
   },
 
   async getOrder(orderId: number) {
@@ -4264,22 +4459,67 @@ export const db = {
   },
 
   async createRefund(data: {
-    orderId?: number;
+    orderId: number;
     userId: number;
     amount: number;
     reason: string;
     description?: string;
   }) {
-    const result = await sql`
-      INSERT INTO refunds (
-        order_id, user_id, amount, reason, description, requested_at
-      ) VALUES (
-        ${data.orderId || null}, ${data.userId}, ${data.amount}, 
-        ${data.reason}, ${data.description || null}, CURRENT_TIMESTAMP
-      )
-      RETURNING *
-    `;
-    return result.rows[0];
+    const client = createClient();
+    await client.connect();
+
+    try {
+      await client.query('BEGIN');
+      const order = await client.query(
+        `SELECT id, user_id, total_amount, payment_status, status
+         FROM orders
+         WHERE id = $1
+         FOR UPDATE`,
+        [data.orderId]
+      );
+      const currentOrder = order.rows[0];
+      if (!currentOrder || Number(currentOrder.user_id) !== data.userId) {
+        throw new RefundValidationError('Order not found or unauthorized', 403);
+      }
+      if (currentOrder.payment_status !== 'paid' || currentOrder.status === 'cancelled') {
+        throw new RefundValidationError('This order is not eligible for a refund');
+      }
+
+      const existing = await client.query(
+        `SELECT COALESCE(SUM(amount), 0)::numeric AS requested
+         FROM refunds
+         WHERE order_id = $1
+           AND status NOT IN ('rejected', 'cancelled')`,
+        [data.orderId]
+      );
+      validateRefundAmount(
+        Number(currentOrder.total_amount),
+        Number(existing.rows[0]?.requested || 0),
+        data.amount
+      );
+
+      const result = await client.query(
+        `INSERT INTO refunds (
+          order_id, user_id, amount, reason, description, requested_at
+        ) VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
+        RETURNING *`,
+        [
+          data.orderId,
+          data.userId,
+          data.amount,
+          data.reason,
+          data.description || null,
+        ]
+      );
+
+      await client.query('COMMIT');
+      return result.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
   },
 
   async getRefund(id: number) {
@@ -6097,31 +6337,209 @@ export const db = {
     relatedUserId?: number;
     metadata?: any;
   }) {
-    // Get current balance
-    const currentBalance = await this.getUserWalletBalance(data.userId);
-    const newBalance = Number(currentBalance) + Number(data.amount);
+    const client = createClient();
+    await client.connect();
 
-    // Update user's wallet balance
-    await sql`
-      UPDATE users 
-      SET wallet = ${newBalance}, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ${data.userId}
-    `;
+    try {
+      await client.query('BEGIN');
+      const balanceResult = await client.query(
+        'SELECT wallet FROM users WHERE id = $1 FOR UPDATE',
+        [data.userId]
+      );
+      const currentBalance = Number(balanceResult.rows[0]?.wallet || 0);
+      const newBalance = currentBalance + Number(data.amount);
+      if (newBalance < 0) {
+        throw new Error('Insufficient funds');
+      }
 
-    // Record transaction
+      await client.query(
+        'UPDATE users SET wallet = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
+        [newBalance, data.userId]
+      );
+      const result = await client.query(
+        `INSERT INTO wallet_transactions (
+          user_id, amount, transaction_type, description, balance_after,
+          related_order_id, related_user_id, metadata
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        RETURNING *`,
+        [
+          data.userId,
+          data.amount,
+          data.type,
+          data.description,
+          newBalance,
+          data.relatedOrderId || null,
+          data.relatedUserId || null,
+          JSON.stringify(data.metadata || {}),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return result.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
+  },
+
+  async creditWalletFromStripe(data: {
+    userId: number;
+    amount: number;
+    paymentIntentId: string;
+    metadata?: any;
+  }) {
+    const client = createClient();
+    await client.connect();
+
+    try {
+      await client.query('BEGIN');
+      const event = await client.query(
+        `INSERT INTO stripe_events (id, type)
+         VALUES ($1, 'payment_intent.succeeded')
+         ON CONFLICT (id) DO NOTHING
+         RETURNING id`,
+        [data.paymentIntentId]
+      );
+      if (event.rows.length === 0) {
+        await client.query('COMMIT');
+        return null;
+      }
+
+      const balanceResult = await client.query(
+        'SELECT wallet FROM users WHERE id = $1 FOR UPDATE',
+        [data.userId]
+      );
+      if (balanceResult.rows.length === 0) {
+        throw new Error('User not found for Stripe payment');
+      }
+
+      const newBalance = Number(balanceResult.rows[0].wallet || 0) + data.amount;
+      await client.query(
+        'UPDATE users SET wallet = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
+        [newBalance, data.userId]
+      );
+      const transaction = await client.query(
+        `INSERT INTO wallet_transactions (
+          user_id, amount, transaction_type, description, balance_after,
+          metadata, external_reference
+        ) VALUES ($1, $2, 'deposit', $3, $4, $5, $6)
+        RETURNING *`,
+        [
+          data.userId,
+          data.amount,
+          `Stripe payment - ${data.paymentIntentId}`,
+          newBalance,
+          JSON.stringify(data.metadata || {}),
+          data.paymentIntentId,
+        ]
+      );
+
+      await client.query('COMMIT');
+      return transaction.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
+  },
+
+  async recordStripeEvent(eventId: string, type: string): Promise<boolean> {
     const result = await sql`
-      INSERT INTO wallet_transactions (
-        user_id, amount, transaction_type, description, balance_after,
-        related_order_id, related_user_id, metadata
-      )
-      VALUES (
-        ${data.userId}, ${data.amount}, ${data.type}, ${data.description}, ${newBalance},
-        ${data.relatedOrderId || null}, ${data.relatedUserId || null}, ${JSON.stringify(data.metadata || {})}
-      )
+      INSERT INTO stripe_events (id, type)
+      VALUES (${eventId}, ${type})
+      ON CONFLICT (id) DO NOTHING
+      RETURNING id
+    `;
+    return result.rows.length > 0;
+  },
+
+  async releaseStripeEvent(eventId: string) {
+    await sql`DELETE FROM stripe_events WHERE id = ${eventId}`;
+  },
+
+  async refundWalletFromStripe(data: {
+    paymentIntentId: string;
+    refundId: string;
+    amount: number;
+    metadata?: any;
+  }) {
+    const client = createClient();
+    await client.connect();
+
+    try {
+      await client.query('BEGIN');
+      const deposit = await client.query(
+        `SELECT user_id
+         FROM wallet_transactions
+         WHERE external_reference = $1
+         LIMIT 1`,
+        [data.paymentIntentId]
+      );
+      if (deposit.rows.length === 0) {
+        await client.query('COMMIT');
+        return null;
+      }
+
+      const userId = Number(deposit.rows[0].user_id);
+      const balance = await client.query(
+        'SELECT wallet FROM users WHERE id = $1 FOR UPDATE',
+        [userId]
+      );
+      const existing = await client.query(
+        'SELECT id FROM wallet_transactions WHERE external_reference = $1 LIMIT 1',
+        [`refund:${data.refundId}`]
+      );
+      if (existing.rows.length > 0) {
+        await client.query('COMMIT');
+        return null;
+      }
+
+      const newBalance = Number(balance.rows[0]?.wallet || 0) - data.amount;
+      if (newBalance < 0) {
+        throw new Error('Wallet balance is insufficient for Stripe refund reversal');
+      }
+
+      await client.query(
+        'UPDATE users SET wallet = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
+        [newBalance, userId]
+      );
+      const transaction = await client.query(
+        `INSERT INTO wallet_transactions (
+          user_id, amount, transaction_type, description, balance_after,
+          metadata, external_reference
+        ) VALUES ($1, $2, 'refund', $3, $4, $5, $6)
+        RETURNING *`,
+        [
+          userId,
+          -data.amount,
+          `Stripe refund - ${data.refundId}`,
+          newBalance,
+          JSON.stringify(data.metadata || {}),
+          `refund:${data.refundId}`,
+        ]
+      );
+      await client.query('COMMIT');
+      return transaction.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
+  },
+
+  async claimQueuedEmail(emailId: number) {
+    const result = await sql`
+      UPDATE email_queue
+      SET status = 'sending', last_attempt_at = CURRENT_TIMESTAMP
+      WHERE id = ${emailId}
+        AND status = 'pending'
       RETURNING *
     `;
-
-    return result.rows[0];
+    return result.rows[0] || null;
   },
 
   async getWalletTransactions(userId: number, limit: number = 50, offset: number = 0) {
@@ -6139,31 +6557,56 @@ export const db = {
   },
 
   async transferFunds(fromUserId: number, toUserId: number, amount: number, description: string) {
-    // Validate sender has sufficient balance
-    const senderBalance = await this.getUserWalletBalance(fromUserId);
-    if (Number(senderBalance) < Number(amount)) {
-      throw new Error('Insufficient funds');
+    const client = createClient();
+    await client.connect();
+
+    try {
+      await client.query('BEGIN');
+      const firstId = Math.min(fromUserId, toUserId);
+      const secondId = Math.max(fromUserId, toUserId);
+      const users = await client.query(
+        'SELECT id, wallet FROM users WHERE id IN ($1, $2) ORDER BY id FOR UPDATE',
+        [firstId, secondId]
+      );
+      const sender = users.rows.find((row) => Number(row.id) === fromUserId);
+      const recipient = users.rows.find((row) => Number(row.id) === toUserId);
+      if (!sender || !recipient) throw new Error('User not found');
+
+      const transferAmount = Math.abs(Number(amount));
+      const senderBalance = Number(sender.wallet || 0);
+      if (senderBalance < transferAmount) throw new Error('Insufficient funds');
+
+      const senderBalanceAfter = senderBalance - transferAmount;
+      const recipientBalanceAfter = Number(recipient.wallet || 0) + transferAmount;
+      await client.query(
+        'UPDATE users SET wallet = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
+        [senderBalanceAfter, fromUserId]
+      );
+      await client.query(
+        'UPDATE users SET wallet = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2',
+        [recipientBalanceAfter, toUserId]
+      );
+      await client.query(
+        `INSERT INTO wallet_transactions (
+          user_id, amount, transaction_type, description, balance_after, related_user_id
+        ) VALUES ($1, $2, 'transfer_out', $3, $4, $5)`,
+        [fromUserId, -transferAmount, `Transfer to user #${toUserId}: ${description}`, senderBalanceAfter, toUserId]
+      );
+      await client.query(
+        `INSERT INTO wallet_transactions (
+          user_id, amount, transaction_type, description, balance_after, related_user_id
+        ) VALUES ($1, $2, 'transfer_in', $3, $4, $5)`,
+        [toUserId, transferAmount, `Transfer from user #${fromUserId}: ${description}`, recipientBalanceAfter, fromUserId]
+      );
+
+      await client.query('COMMIT');
+      return { success: true };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
     }
-
-    // Deduct from sender
-    await this.addWalletTransaction({
-      userId: fromUserId,
-      amount: -Math.abs(amount),
-      type: 'transfer_out',
-      description: `Transfer to user #${toUserId}: ${description}`,
-      relatedUserId: toUserId
-    });
-
-    // Add to recipient
-    await this.addWalletTransaction({
-      userId: toUserId,
-      amount: Math.abs(amount),
-      type: 'transfer_in',
-      description: `Transfer from user #${fromUserId}: ${description}`,
-      relatedUserId: fromUserId
-    });
-
-    return { success: true };
   },
 
   async adjustWalletBalance(userId: number, amount: number, description: string, adminId?: number) {
@@ -6399,7 +6842,7 @@ export const db = {
     return {
       voting_to_coming_soon_threshold: 50,
       coming_soon_duration: 7,
-      community_drops_duration: 14,
+      community_drops_duration: 7,
       auto_promotion_enabled: true
     };
   },
@@ -6450,7 +6893,7 @@ export const db = {
         stage = ${stage},
         stage_entered_at = NOW(),
         promoted_at = ${promotedAt || new Date().toISOString()},
-        completed_at = CASE WHEN ${stage} = 'completed' THEN NOW() ELSE completed_at END
+        completed_at = CASE WHEN ${stage} = 'recently-completed' THEN NOW() ELSE completed_at END
       WHERE id = ${productId}
       RETURNING *
     `;
@@ -6470,7 +6913,7 @@ export const db = {
       voting: 0,
       'coming-soon': 0,
       'community-drops': 0,
-      completed: 0
+      'recently-completed': 0
     };
     
     for (const row of result.rows) {

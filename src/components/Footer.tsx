@@ -118,13 +118,18 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/live" className="text-zinc-400 hover:text-yellow-400 transition-colors">
+                <Link href="/live-drops" className="text-zinc-400 hover:text-yellow-400 transition-colors">
                   Live Drops
                 </Link>
               </li>
               <li>
                 <Link href="/pool" className="text-zinc-400 hover:text-yellow-400 transition-colors">
                   Pool Buying
+                </Link>
+              </li>
+              <li>
+                <Link href="/cart" className="text-zinc-400 hover:text-yellow-400 transition-colors">
+                  Cart
                 </Link>
               </li>
             </ul>

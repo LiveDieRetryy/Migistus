@@ -3,6 +3,7 @@ import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
 import { getSupplierAvatar } from '../../lib/utils';
+import { useAuth } from '@/context/AuthContext';
 import {
   ArrowLeft,
   MapPin,
@@ -134,6 +135,7 @@ interface SupplierProfile {
 
 export default function SupplierProfilePage() {
   const router = useRouter();
+  const { user } = useAuth();
   const { slug } = router.query;
   const [supplier, setSupplier] = useState<SupplierProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -494,14 +496,9 @@ export default function SupplierProfilePage() {
   }, [slug]);
 
   const checkIfOwnProfile = () => {
-    if (typeof window !== 'undefined') {
-      const isSupplier = localStorage.getItem('isSupplier') === 'true';
-      const supplierName = localStorage.getItem('supplierName');
-      
-      if (isSupplier && supplierName) {
-        const supplierSlug = supplierName.toLowerCase().replace(/\s+/g, '-');
-        setIsOwnProfile(supplierSlug === slug);
-      }
+    if (user?.tier === 'Supplier') {
+      const supplierSlug = user.username.toLowerCase().replace(/\s+/g, '-');
+      setIsOwnProfile(supplierSlug === slug);
     }
   };
 

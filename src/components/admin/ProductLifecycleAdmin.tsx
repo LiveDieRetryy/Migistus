@@ -16,7 +16,7 @@ interface LifecycleStats {
     voting: number;
     "coming-soon": number;
     "community-drops": number;
-    completed: number;
+    "recently-completed": number;
   };
   totalProducts: number;
   autoPromotionEnabled: boolean;
@@ -26,7 +26,7 @@ export default function ProductLifecycleAdmin() {
   const [config, setConfig] = useState<LifecycleConfig>({
     votingToComingSoonThreshold: 50,
     comingSoonDuration: 7,
-    communityDropsDuration: 14,
+    communityDropsDuration: 7,
     autoPromotionEnabled: true
   });
 
@@ -168,7 +168,7 @@ export default function ProductLifecycleAdmin() {
               </div>
               <div>
                 <p className="text-sm text-gray-600">Completed</p>
-                <p className="text-2xl font-bold text-gray-900">{stats.stageStats.completed}</p>
+                <p className="text-2xl font-bold text-gray-900">{stats.stageStats['recently-completed']}</p>
               </div>
             </div>
           </div>

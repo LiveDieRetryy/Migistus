@@ -1,14 +1,19 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from '@/lib/db';
 import { appCache as cache } from '@/lib/cache';
+import { getSessionFromRequest } from '@/lib/session';
+import { sanitizeAdminUser, sanitizePublicUser } from '@/lib/userSanitizer';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   console.log(`Users API: ${req.method} request received`);
 
   if (req.method === "GET") {
     try {
+      const session = await getSessionFromRequest(req);
+      const isAdmin = session?.tier === 'Admin';
+      const cacheKey = `users:all:${isAdmin ? 'admin' : 'public'}`;
+
       // Try cache first
-      const cacheKey = 'users:all';
       const cached = cache.get(cacheKey);
       if (cached) {
         console.log("✅ Returning cached users");
@@ -25,30 +30,45 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           try {
             const profile = await db.getUserProfile(user.id);
             if (profile) {
-              return {
+              const merged = {
                 ...user,
                 avatar: profile.avatar || user.avatar,
                 banner: profile.banner,
                 bio: profile.bio,
                 avatarEffect: profile.avatar_effect || 'none',
                 profileEffect: profile.profile_effect || 'none',
+                displayNameFont: profile.display_name_font || 'gg-sans',
+                displayNameEffect: profile.display_name_effect || 'solid',
+                displayNameColor: profile.display_name_color || '#ffffff',
+                displayNameColorSecondary: profile.display_name_color_secondary || '#000000',
                 location: profile.location,
                 isInvisible: profile.is_invisible,
               };
+              return isAdmin ? sanitizeAdminUser(merged) : sanitizePublicUser(merged);
             }
             // No profile exists - return user with default effects
-            return {
+            const fallback = {
               ...user,
               avatarEffect: 'none',
               profileEffect: 'none',
+              displayNameFont: 'gg-sans',
+              displayNameEffect: 'solid',
+              displayNameColor: '#ffffff',
+              displayNameColorSecondary: '#000000',
             };
+            return isAdmin ? sanitizeAdminUser(fallback) : sanitizePublicUser(fallback);
           } catch (error) {
             console.error(`Error fetching profile for user ${user.id}:`, error);
-            return {
+            const fallback = {
               ...user,
               avatarEffect: 'none',
               profileEffect: 'none',
+              displayNameFont: 'gg-sans',
+              displayNameEffect: 'solid',
+              displayNameColor: '#ffffff',
+              displayNameColorSecondary: '#000000',
             };
+            return isAdmin ? sanitizeAdminUser(fallback) : sanitizePublicUser(fallback);
           }
         })
       );

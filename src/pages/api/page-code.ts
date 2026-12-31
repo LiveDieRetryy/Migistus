@@ -5,6 +5,7 @@ import * as babelParser from '@babel/parser';
 import traverse, { NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
 import { promises as fsPromises } from 'fs';
+import { requireAdmin } from '@/lib/session';
 
 // Utility: Convert DesignerElement[] to JSX string (very basic example)
 function layoutToJSX(layout: any[]): string {
@@ -235,10 +236,17 @@ function jsxToLayout(jsx: string): any[] {
 const PAGES_DIR = path.join(process.cwd(), 'src/pages');
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const session = await requireAdmin(req, res);
+  if (!session) return;
+
   const { page } = req.query;
   let filePath = typeof page === 'string' ? page.replace(/^\/+/, '') : '';
   if (!filePath.endsWith('.tsx')) filePath += '.tsx';
-  const absPath = path.join(PAGES_DIR, filePath);
+  const resolvedPagesDir = path.resolve(PAGES_DIR);
+  const absPath = path.resolve(resolvedPagesDir, filePath);
+  if (!absPath.startsWith(`${resolvedPagesDir}${path.sep}`)) {
+    return res.status(400).json({ error: 'Invalid page parameter' });
+  }
 
   if (req.method === 'POST') {
     // Generate .tsx file from layout

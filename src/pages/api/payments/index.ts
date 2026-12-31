@@ -35,19 +35,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         metadata: {}
       });
 
-      // In production, this would integrate with Stripe/PayPal
-      // For now, simulate immediate success
-      await paymentStorage.updateTransactionStatus(
-        transaction.id,
-        'completed',
-        { processedAt: new Date().toISOString() }
-      );
-
       return res.status(200).json({ 
         success: true, 
         transaction: {
           ...transaction,
-          status: 'completed'
+          status: 'pending'
         }
       });
 

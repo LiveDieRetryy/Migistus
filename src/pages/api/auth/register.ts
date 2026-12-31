@@ -256,7 +256,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     user: userResponse,
     session: {
       user: userResponse,
-      sessionId: sessionToken,
       expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString() // 30 days
     },
     requiresVerification: true,

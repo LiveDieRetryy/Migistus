@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { getSessionFromRequest } from '@/lib/session';
-import { db, isProduction } from '@/lib/db';
+import { db } from '@/lib/db';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -10,20 +10,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (req.method === 'GET') {
-      // Get wallet balance and info
-      if (isProduction()) {
-        const balance = await db.getUserWalletBalance(session.userId);
-        return res.status(200).json({ 
-          wallet: { 
-            balance, 
-            userId: session.userId 
-          } 
-        });
-      } else {
-        const paymentStorage = (await import('@/utils/paymentStorage')).paymentStorage;
-        const wallet = await paymentStorage.getWallet(session.userId);
-        return res.status(200).json({ wallet });
-      }
+      const balance = await db.getUserWalletBalance(session.userId);
+      return res.status(200).json({
+        wallet: {
+          balance,
+          userId: session.userId
+        }
+      });
 
     } else if (req.method === 'POST') {
       // Transfer funds to another user
@@ -48,49 +41,25 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(400).json({ error: 'Cannot transfer to yourself' });
       }
 
-      if (isProduction()) {
-        try {
-          await db.transferFunds(
-            session.userId,
-            parseInt(recipientId),
-            transferAmount,
-            description || 'Wallet transfer'
-          );
+      try {
+        await db.transferFunds(
+          session.userId,
+          parseInt(recipientId),
+          transferAmount,
+          description || 'Wallet transfer'
+        );
 
-          const newBalance = await db.getUserWalletBalance(session.userId);
-
-          return res.status(200).json({ 
-            success: true, 
-            balance: newBalance,
-            message: 'Transfer completed successfully'
-          });
-        } catch (error) {
-          if (error instanceof Error && error.message === 'Insufficient funds') {
-            return res.status(400).json({ error: 'Insufficient funds' });
-          }
-          throw error;
-        }
-      } else {
-        // Development mode
-        const UserStorage = (await import('@/utils/userStorage')).UserStorage3;
-        
-        // Check balance
-        const senderBalance = UserStorage.getUserWalletBalance(session.userId);
-        if (senderBalance < transferAmount) {
-          return res.status(400).json({ error: 'Insufficient funds' });
-        }
-
-        // Transfer
-        UserStorage.decrementUserWallet(session.userId, transferAmount);
-        UserStorage.incrementUserWallet(parseInt(recipientId), transferAmount);
-
-        const newBalance = UserStorage.getUserWalletBalance(session.userId);
-
-        return res.status(200).json({ 
-          success: true, 
+        const newBalance = await db.getUserWalletBalance(session.userId);
+        return res.status(200).json({
+          success: true,
           balance: newBalance,
           message: 'Transfer completed successfully'
         });
+      } catch (error) {
+        if (error instanceof Error && error.message === 'Insufficient funds') {
+          return res.status(400).json({ error: 'Insufficient funds' });
+        }
+        throw error;
       }
 
     } else {

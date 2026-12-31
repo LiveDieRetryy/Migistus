@@ -1,15 +1,16 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import Stripe from 'stripe';
 import { db } from '@/lib/db';
+import { getSessionFromRequest } from '@/lib/session';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || '', {
-  apiVersion: '2025-12-15.clover',
+  apiVersion: '2026-02-25.clover',
 });
 
 // Price IDs from Stripe Dashboard
 const PRICE_IDS = {
   guild: process.env.STRIPE_GUILD_PRICE_ID || '',
-  elite: process.env.STRIPE_ELITE_PRICE_ID || '',
+  migistus: process.env.STRIPE_MIGISTUS_PRICE_ID || '',
 };
 
 export default async function handler(
@@ -22,7 +23,13 @@ export default async function handler(
   }
 
   try {
-    const { subscriptionId, userId, targetTier } = req.body;
+    const session = await getSessionFromRequest(req);
+    if (!session) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const { subscriptionId, targetTier } = req.body;
+    const userId = session.userId;
 
     if (!subscriptionId) {
       return res.status(400).json({ 
@@ -30,14 +37,17 @@ export default async function handler(
       });
     }
 
-    if (!userId) {
-      return res.status(400).json({ 
-        error: 'Missing required field: userId'
-      });
-    }
-
     // Default to Initiate if no target tier specified
     const newTier = targetTier || 'Initiate';
+
+    if (!['Initiate', 'Guild', 'MIGISTUS'].includes(newTier)) {
+      return res.status(400).json({ error: 'Invalid target tier' });
+    }
+
+    const user = await db.getUserById(userId);
+    if (!user || user.stripe_subscription_id !== subscriptionId) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
 
     console.log(`🔄 Canceling subscription ${subscriptionId} for user ${userId}, downgrading to ${newTier}`);
 
@@ -45,10 +55,14 @@ export default async function handler(
     const isPaidTierDowngrade = newTier === 'Guild' || newTier === 'MIGISTUS';
     
     let subscription: Stripe.Subscription;
+    type SubscriptionWithPeriod = Stripe.Subscription & {
+      current_period_end?: number;
+      cancel_at?: number;
+    };
     
     if (isPaidTierDowngrade) {
       // Downgrading to a paid tier - switch the subscription to the new price
-      const targetPriceId = newTier === 'Guild' ? PRICE_IDS.guild : PRICE_IDS.elite;
+      const targetPriceId = newTier === 'Guild' ? PRICE_IDS.guild : PRICE_IDS.migistus;
       
       if (!targetPriceId) {
         return res.status(500).json({
@@ -77,13 +91,15 @@ export default async function handler(
       });
     }
 
+    const subscriptionWithPeriod = subscription as SubscriptionWithPeriod;
+
     // Update subscription status to canceling and set pending tier to target tier
     // User keeps current tier benefits until period ends, but UI shows target tier as "current"
     const updates = {
       tier: newTier,
       stripeSubscriptionStatus: 'canceling',
-      subscriptionCurrentPeriodEnd: (subscription as any).current_period_end 
-        ? new Date((subscription as any).current_period_end * 1000).toISOString()
+      subscriptionCurrentPeriodEnd: subscriptionWithPeriod.current_period_end
+        ? new Date(subscriptionWithPeriod.current_period_end * 1000).toISOString()
         : null,
     };
 
@@ -93,7 +109,7 @@ export default async function handler(
 
     res.status(200).json({ 
       success: true,
-      cancelAt: (subscription as any).cancel_at ?? (subscription as any).current_period_end,
+      cancelAt: subscriptionWithPeriod.cancel_at ?? subscriptionWithPeriod.current_period_end,
       message: isPaidTierDowngrade 
         ? `Subscription will switch to ${newTier} at the end of the current billing period`
         : 'Subscription will be canceled at the end of the current billing period',

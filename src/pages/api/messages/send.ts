@@ -4,6 +4,7 @@ import { sql } from '@vercel/postgres';
 import { emitChatMessage } from '@/utils/socketEmitter';
 import { getSessionFromRequest } from '@/lib/session';
 import { db } from '@/lib/db';
+import { sendEmail, emailTemplates } from '@/lib/email';
 
 // Helper function to check if user1 follows user2
 async function checkIfFollowing(userId1: number, userId2: number): Promise<boolean> {
@@ -137,6 +138,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         FROM direct_messages dm
         LEFT JOIN users u ON dm.sender_id = u.id
         WHERE dm.id = ${replyToId}
+          AND dm.conversation_id = ${finalConversationId}
       `;
       
       if (replyMessage.rows.length > 0) {
@@ -167,6 +169,74 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     } catch (socketError) {
       console.error('Socket.IO emit error:', socketError);
       // Continue anyway - message is saved
+    }
+
+    // Send email notification to recipient (only if conditions are met)
+    try {
+      const recipientUser = await sql`
+        SELECT email, username, id FROM users
+        WHERE id = ${conversation.rows[0].user1_id === userId ? conversation.rows[0].user2_id : conversation.rows[0].user1_id}
+      `;
+
+      if (recipientUser.rows.length > 0) {
+        const recipient = recipientUser.rows[0];
+
+        // Check if recipient has message notifications enabled
+        const recipientSettings = await sql`
+          SELECT preferences FROM user_settings WHERE user_id = ${recipient.id}
+        `;
+        const preferences = recipientSettings.rows[0]?.preferences || {};
+        const messageNotificationsEnabled = preferences.messageNotifications !== false; // Default to true if not set
+
+        if (messageNotificationsEnabled) {
+          // Check if recipient has been inactive for 3+ days
+          const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+          const lastActiveResult = await sql`
+            SELECT last_active FROM sessions
+            WHERE user_id = ${recipient.id}
+            ORDER BY last_active DESC
+            LIMIT 1
+          `;
+
+          const lastActive = lastActiveResult.rows[0]?.last_active ? new Date(lastActiveResult.rows[0].last_active) : null;
+          const isInactive = !lastActive || lastActive < threeDaysAgo;
+
+          if (isInactive) {
+            // Check if there are unread messages in this conversation from the sender
+            const unreadMessages = await sql`
+              SELECT content FROM direct_messages
+              WHERE conversation_id = ${finalConversationId}
+              AND sender_id = ${userId}
+              AND read = false
+              ORDER BY created_at DESC
+              LIMIT 1
+            `;
+
+            if (unreadMessages.rows.length > 0) {
+              const lastUnreadMessage = unreadMessages.rows[0];
+              const messagePreview = lastUnreadMessage.content.substring(0, 150);
+              const messagesUrl = `${process.env.APP_URL || 'http://localhost:3000'}/account/messages/${finalConversationId}`;
+
+              const emailTemplate = emailTemplates.messageNotification(
+                recipient.username,
+                session.username || 'A User',
+                messagePreview,
+                messagesUrl
+              );
+
+              await sendEmail({
+                to: recipient.email,
+                subject: emailTemplate.subject,
+                text: emailTemplate.text,
+                html: emailTemplate.html
+              });
+            }
+          }
+        }
+      }
+    } catch (emailError) {
+      console.error('Failed to send message notification email:', emailError);
+      // Don't fail the request - message was already sent
     }
 
     return res.status(201).json({ 

@@ -18,6 +18,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (req.method === 'GET') {
       // Get page versions
+      const page = await cmsStorage.getPage(pageId);
+      if (!page) {
+        return res.status(404).json({ error: 'Page not found' });
+      }
+
+      const isAdmin = session.tier === 'Admin'
+        || session.tier === 'master'
+        || session.tier === 'migistus';
+      if (page.authorId !== session.userId && !isAdmin) {
+        return res.status(403).json({ error: 'Forbidden' });
+      }
+
       const { limit = '50' } = req.query;
       const limitNum = Math.min(Math.max(parseInt(limit as string) || 50, 1), 100);
 
@@ -39,7 +51,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       // Check permissions
-      if (page.authorId !== session.userId && session.tier !== 'master' && session.tier !== 'migistus') {
+      if (
+        page.authorId !== session.userId
+        && session.tier !== 'Admin'
+        && session.tier !== 'master'
+        && session.tier !== 'migistus'
+      ) {
         return res.status(403).json({ error: 'Forbidden' });
       }
 

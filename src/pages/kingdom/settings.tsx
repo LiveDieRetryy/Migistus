@@ -82,15 +82,8 @@ export default function KingdomSettings() {
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const isAdmin = localStorage.getItem("isAdmin") === "true";
-      if (!isAdmin) {
-        router.replace("/admin-login");
-      } else {
-        setLoading(false);
-        loadSettings();
-      }
-    }
+    setLoading(false);
+    loadSettings();
   }, [router]);
 
   const loadSettings = async () => {
