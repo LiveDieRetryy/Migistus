@@ -58,7 +58,7 @@ export default function BetaSettingsPanel() {
             <h4 className="font-semibold text-gray-900">Beta Access Mode</h4>
             <p className="text-sm text-gray-600 mt-1">
               {betaModeEnabled
-                ? 'Password protection is ENABLED - users need password MIG2027'
+                ? 'Password protection is ENABLED - visitors need the configured beta access code'
                 : 'Password protection is DISABLED - all users have access'}
             </p>
           </div>
@@ -100,13 +100,15 @@ export default function BetaSettingsPanel() {
 
       <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
         <p className="text-sm text-blue-900">
-          <strong>Current Password:</strong> MIG2027 (change via BETA_PASSWORD environment variable)
+          The beta access code is configured only through the public Vercel
+          project's <strong>BETA_PASSWORD</strong> environment variable.
         </p>
       </div>
 
       <div className="mt-4 p-4 bg-gray-100 rounded-lg">
         <p className="text-xs text-gray-600">
-          After updating the environment variable, redeploy your application for changes to take effect.
+          Changing BETA_PASSWORD requires a public-project redeploy. Kingdom
+          never receives or displays the password.
         </p>
       </div>
     </div>
