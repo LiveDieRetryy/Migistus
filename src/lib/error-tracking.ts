@@ -6,7 +6,9 @@ import * as Sentry from '@sentry/nextjs';
  */
 export function initializeSentry() {
   if (!process.env.NEXT_PUBLIC_SENTRY_DSN) {
-    console.warn('Sentry DSN not configured');
+    if (process.env.NODE_ENV !== 'production') {
+      console.warn('Sentry DSN not configured');
+    }
     return;
   }
 

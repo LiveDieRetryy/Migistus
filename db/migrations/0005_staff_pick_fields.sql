@@ -1,0 +1,3 @@
+ALTER TABLE staff_picks
+  ADD COLUMN IF NOT EXISTS reason TEXT,
+  ADD COLUMN IF NOT EXISTS featured_until TIMESTAMP;

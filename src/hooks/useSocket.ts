@@ -20,7 +20,7 @@ interface SocketState {
 
 export function useSocket(options: UseSocketOptions = {}) {
   const {
-    autoConnect = true,
+    autoConnect = process.env.NEXT_PUBLIC_USE_SOCKETIO === 'true',
     reconnectionAttempts = 5,
     reconnectionDelay = 1000
   } = options;

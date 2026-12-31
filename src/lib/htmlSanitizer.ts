@@ -1,4 +1,8 @@
-import sanitizeHtml from 'sanitize-html';
+import { createRequire } from 'module';
+import type sanitizeHtmlType from 'sanitize-html';
+
+const require = createRequire(import.meta.url);
+const sanitizeHtml: typeof sanitizeHtmlType = require('sanitize-html');
 
 export function sanitizeRichText(value: unknown): string {
   if (typeof value !== 'string') return '';
