@@ -8,7 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 
 export default function VerifyEmailReminder() {
   const router = useRouter();
-  const { email, username, supplier, sent } = router.query;
+  const { email, username, supplier } = router.query;
   const { setUser, setIsAuthenticated } = useAuth();
   const [resending, setResending] = useState(false);
   const [message, setMessage] = useState('');
@@ -21,16 +21,7 @@ export default function VerifyEmailReminder() {
   const [loggingIn, setLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [cooldown, setCooldown] = useState(0);
-  const [initialSent, setInitialSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-
-  // Automatically send verification email on mount
-  useEffect(() => {
-    if (email && !initialSent && sent !== '1') {
-      setInitialSent(true);
-      handleResendEmail();
-    }
-  }, [email, initialSent, sent]);
 
   useEffect(() => {
     if (typeof email === 'string') setLoginUsername(email);

@@ -36,6 +36,17 @@ export default function SupplierLoginPage() {  const [form, setForm] = useState(
         window.location.href = "/supplier-dashboard";
       } else {
         const data = await res.json();
+        if (data.code === "EMAIL_NOT_VERIFIED") {
+          await router.push({
+            pathname: "/verify-email-reminder",
+            query: {
+              email: data.email || form.email,
+              username: data.username || "",
+              supplier: "1",
+            },
+          });
+          return;
+        }
         setError(data.error || "Login failed. Please check your credentials.");
       }
     } catch (error) {

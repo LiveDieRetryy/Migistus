@@ -18,6 +18,17 @@ export const APP_URL = process.env.APP_URL
   || process.env.NEXT_PUBLIC_APP_URL
   || (process.env.NODE_ENV === 'production' ? 'https://www.migistus.com' : 'http://localhost:3000');
 
+export function assertSafePublicUrl(path: string): string {
+  const url = new URL(path, APP_URL);
+  if (process.env.NODE_ENV === 'production' && !url.protocol.startsWith('https')) {
+    throw new Error('Production public URLs must use HTTPS');
+  }
+  if (process.env.NODE_ENV === 'production' && url.hostname === 'localhost') {
+    throw new Error('Production public URLs cannot use localhost');
+  }
+  return url.toString();
+}
+
 function escapeHtml(value: unknown): string {
   return String(value)
     .replace(/&/g, '&amp;')

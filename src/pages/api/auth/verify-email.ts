@@ -110,12 +110,7 @@ export default async function handler(
         return res.status(400).json({ error: 'This verification code has already been used' });
       }
 
-      // Check if code is expired (1 hour)
-      const createdAt = new Date(verificationToken.created_at);
-      const now = new Date();
-      const hoursDiff = (now.getTime() - createdAt.getTime()) / (1000 * 60 * 60);
-
-      if (hoursDiff > 1) {
+      if (new Date(verificationToken.expires_at).getTime() <= Date.now()) {
         return res.status(400).json({ error: 'Verification code has expired' });
       }
 

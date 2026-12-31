@@ -290,6 +290,10 @@ export const db = {
 
   // Email Verification Tokens
   async createVerificationToken(email: string, code: string, expiresAt: Date) {
+    await sql`
+      DELETE FROM verification_tokens
+      WHERE email = ${email.toLowerCase()}
+    `;
     const result = await sql`
       INSERT INTO verification_tokens (email, code, expires_at, used)
       VALUES (${email.toLowerCase()}, ${code}, ${expiresAt.toISOString()}, false)
@@ -309,6 +313,18 @@ export const db = {
       LIMIT 1
     `;
     return result.rows[0] || null;
+  },
+
+  async hasActiveVerificationToken(email: string) {
+    const result = await sql`
+      SELECT id
+      FROM verification_tokens
+      WHERE email = ${email.toLowerCase()}
+        AND used = false
+        AND expires_at > CURRENT_TIMESTAMP
+      LIMIT 1
+    `;
+    return result.rows.length > 0;
   },
 
   async markTokenAsUsed(code: string, email?: string) {
@@ -8782,9 +8798,13 @@ export const db = {
 
   // Password Reset Tokens
   async createPasswordResetToken(email: string, token: string, expiresAt: Date) {
+    await sql`
+      DELETE FROM password_reset_tokens
+      WHERE email = ${email.toLowerCase()}
+    `;
     const result = await sql`
       INSERT INTO password_reset_tokens (email, token, expires_at, created_at)
-      VALUES (${email}, ${token}, ${expiresAt.toISOString()}, NOW())
+      VALUES (${email.toLowerCase()}, ${token}, ${expiresAt.toISOString()}, NOW())
       RETURNING *
     `;
     return result.rows[0];

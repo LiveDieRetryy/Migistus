@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import { parseApiResponse } from '@/lib/apiResponse';
 
 export default function AdminForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -11,11 +12,12 @@ export default function AdminForgotPasswordPage() {
     event.preventDefault();
     setLoading(true);
     try {
-      await fetch('/api/auth/reset-password', {
+      const response = await fetch('/api/auth/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, accountType: 'admin' }),
       });
+      await parseApiResponse(response);
       setSubmitted(true);
     } finally {
       setLoading(false);

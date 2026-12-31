@@ -10,6 +10,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.setHeader('Allow', ['GET', 'POST']);
     return res.status(405).json({ error: 'Method not allowed' });
   }
+  if (!process.env.PAYOUT_PROCESSOR_URL || !process.env.PAYOUT_PROCESSOR_KEY) {
+    return res.status(503).json({
+      error: 'Payout processor is not configured',
+      processed: 0,
+    });
+  }
 
   const candidates = await db.releaseEligibleSupplierPayouts();
   const results = [];

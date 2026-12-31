@@ -6,9 +6,10 @@ import { generateResetToken, hashResetToken } from "@/lib/security";
 import { BCRYPT_COST, validateNewPassword } from "@/lib/passwords";
 import { getClientIp, isRateLimited } from "@/lib/rateLimit";
 import { isMasterAdminEmail } from "@/lib/adminEmail";
-import { APP_URL } from "@/lib/email";
+import { APP_URL, assertSafePublicUrl } from "@/lib/email";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  try {
   if (req.method !== "POST") {
     res.setHeader("Allow", ["POST"]);
     return res.status(405).end(`Method ${req.method} Not Allowed`);
@@ -69,7 +70,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Send reset email
     try {
       const resetAccountType = accountType === 'admin' || user.tier === 'Admin' ? 'admin' : '';
-      const resetUrl = `${APP_URL}/reset-password?token=${resetToken}${resetAccountType ? '&accountType=admin' : ''}`;
+      const resetUrl = assertSafePublicUrl(`/reset-password?token=${encodeURIComponent(resetToken)}${resetAccountType ? '&accountType=admin' : ''}`);
       const template = emailTemplates.passwordReset(user.username, resetUrl, 60);
       
       await sendEmail({
@@ -118,14 +119,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       passwordResetRequired: false,
     });
     await db.deleteUserSessions(user.id);
-    await db.queueEmail({
-      recipientEmail: user.email,
-      recipientName: user.username,
-      subject: 'Your MIGISTUS password was reset',
-      textContent: 'Your MIGISTUS password was reset successfully. All existing sessions were signed out. If this was not you, contact support immediately.',
-      htmlContent: '<p>Your MIGISTUS password was reset successfully.</p><p>All existing sessions were signed out. If this was not you, contact support immediately.</p>',
-      priority: 'high',
-    });
+    try {
+      await db.queueEmail({
+        recipientEmail: user.email,
+        recipientName: user.username,
+        subject: 'Your MIGISTUS password was reset',
+        textContent: 'Your MIGISTUS password was reset successfully. All existing sessions were signed out. If this was not you, contact support immediately.',
+        htmlContent: '<p>Your MIGISTUS password was reset successfully.</p><p>All existing sessions were signed out. If this was not you, contact support immediately.</p>',
+        priority: 'high',
+      });
+    } catch (emailError) {
+      console.error('Password reset succeeded but confirmation email failed:', emailError);
+    }
     
     // Mark token as used
     await db.markPasswordResetTokenUsed(tokenHash);
@@ -137,4 +142,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   
   return res.status(400).json({ error: "Invalid request" });
+  } catch (error) {
+    console.error('Password reset API failed:', error);
+    return res.status(500).json({ error: 'Unable to process password reset' });
+  }
 }

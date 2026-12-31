@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { createSession, setSessionCookie } from "@/lib/session";
 import { getClientIp, isRateLimited } from "@/lib/rateLimit";
 import { BCRYPT_COST, needsPasswordRehash } from "@/lib/passwords";
+import { ensureVerificationEmail } from "@/lib/verificationEmail";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -51,19 +52,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       });
     }
 
-    // Check if email is verified
-    const emailVerified = user.email_verified !== false; // Default to true for legacy accounts
-    if (!emailVerified) {
-      console.log("⚠️ Email not verified for user:", email);
-      return res.status(403).json({ 
-        error: "Email not verified",
-        code: "EMAIL_NOT_VERIFIED",
-        email: user.email,
-        username: user.username,
-        message: "Please verify your email address before logging in."
-      });
-    }
-
     // Handle users without passwords (legacy accounts)
     const passwordHash = user.password_hash || user.password;
     if (!passwordHash) {
@@ -80,6 +68,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       console.log("❌ Invalid password for user:", user.username);
       return res.status(401).json({ error: "Invalid credentials" });
     }
+
+    if (user.email_verified === false) {
+      console.log("⚠️ Email not verified for user:", email);
+      const verificationEmailStatus = await ensureVerificationEmail(user.email, user.username);
+      return res.status(403).json({
+        error: "Email not verified",
+        code: "EMAIL_NOT_VERIFIED",
+        email: user.email,
+        username: user.username,
+        message: "Please verify your email address before logging in.",
+        verificationEmailStatus,
+      });
+    }
+
     if (needsPasswordRehash(passwordHash)) {
       await db.updateUser(user.id, {
         passwordHash: await bcrypt.hash(password, BCRYPT_COST),

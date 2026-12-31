@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import { parseApiResponse } from '@/lib/apiResponse';
 
 export default function ForgotPasswordPage() {
   const router = useRouter();
@@ -17,11 +18,12 @@ export default function ForgotPasswordPage() {
     event.preventDefault();
     setLoading(true);
     try {
-      await fetch('/api/auth/reset-password', {
+      const response = await fetch('/api/auth/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, accountType: 'member' }),
       });
+      await parseApiResponse(response);
       setSubmitted(true);
     } finally {
       setLoading(false);

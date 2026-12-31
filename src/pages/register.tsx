@@ -259,7 +259,7 @@ export default function RegisterPage() {  const [form, setForm] = useState({
       // Check if email verification is required
       if ((response as any).requiresVerification) {
         // Redirect to verification page
-        router.push(`/verify-email-reminder?email=${encodeURIComponent(response.user.email)}&username=${encodeURIComponent(response.user.username)}`);
+        router.push(`/verify-email-reminder?email=${encodeURIComponent(response.user.email)}&username=${encodeURIComponent(response.user.username)}&sent=1`);
       } else {
         // Show success message briefly, then redirect to account
         setTimeout(() => {

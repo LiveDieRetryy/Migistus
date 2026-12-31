@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { createSession, setSessionCookie } from '@/lib/session';
 import { getClientIp, isRateLimited } from '@/lib/rateLimit';
 import { BCRYPT_COST, needsPasswordRehash } from '@/lib/passwords';
+import { ensureVerificationEmail } from '@/lib/verificationEmail';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === 'POST') {
@@ -45,9 +46,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         });
       }
       if (user.email_verified === false) {
+        const verificationEmailStatus = await ensureVerificationEmail(user.email, user.username);
         return res.status(403).json({
           error: 'Please verify your email address before signing in.',
+          code: 'EMAIL_NOT_VERIFIED',
+          email: user.email,
+          username: user.username,
           requiresVerification: true,
+          verificationEmailStatus,
         });
       }
 

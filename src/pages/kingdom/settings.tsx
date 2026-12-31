@@ -529,8 +529,34 @@ export default function KingdomSettings() {
                 </div>
                 {recoveryError && <p className="mt-3 text-sm text-red-300">{recoveryError}</p>}
                 {recoveryCodes.length > 0 && (
-                  <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4">
-                    {recoveryCodes.map((code) => <code key={code} className="rounded bg-black/40 p-2 text-center text-yellow-300">{code}</code>)}
+                  <div className="mt-4">
+                    <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                      {recoveryCodes.map((code) => <code key={code} className="rounded bg-black/40 p-2 text-center text-yellow-300">{code}</code>)}
+                    </div>
+                    <div className="mt-3 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => navigator.clipboard.writeText(recoveryCodes.join('\n'))}
+                        className="rounded border border-zinc-700 px-3 py-2 text-sm text-zinc-300"
+                      >
+                        Copy Codes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const blob = new Blob([`MIGISTUS Admin Recovery Codes\n\n${recoveryCodes.join('\n')}\n\nEach code can be used once.`], { type: 'text/plain' });
+                          const url = URL.createObjectURL(blob);
+                          const anchor = document.createElement('a');
+                          anchor.href = url;
+                          anchor.download = 'migistus-admin-recovery-codes.txt';
+                          anchor.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="rounded border border-zinc-700 px-3 py-2 text-sm text-zinc-300"
+                      >
+                        Download Securely
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

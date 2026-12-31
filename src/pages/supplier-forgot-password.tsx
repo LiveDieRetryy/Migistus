@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
+import { parseApiResponse } from '@/lib/apiResponse';
 
 export default function SupplierForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -19,8 +20,9 @@ export default function SupplierForgotPasswordPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, accountType: 'supplier' })
       });
+      const data = await parseApiResponse(response);
       if (!response.ok) {
-        throw new Error('Reset request failed');
+        throw new Error(data.error || 'Reset request failed');
       }
       setSuccess(true);
     } catch (error) {
