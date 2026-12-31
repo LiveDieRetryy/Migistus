@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from 'next';
 import { productStorage } from '@/utils/productStorageV2';
 import { requireAdmin } from '@/lib/session';
 import { sanitizeRichText } from '@/lib/htmlSanitizer';
+import { normalizeProductNumbers } from '@/lib/products';
 
 interface Product {
   id: number;
@@ -92,7 +93,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       // Enhance product with additional data
-      const enhancedProduct = {
+      const enhancedProduct = normalizeProductNumbers({
         ...product,
         description: sanitizeRichText(product.description),
         fullDescription: product.fullDescription
@@ -116,7 +117,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           name: 'MIGISTUS Partners',
           rating: 4.8
         }
-      };
+      });
 
       // Get vote count from productStorage
       try {

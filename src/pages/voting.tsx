@@ -20,6 +20,7 @@ import {
   DEFAULT_LIFECYCLE_CONFIG
 } from "@/utils/productLifecycle";
 import { getProductUrl } from "@/utils/productUtils";
+import LifecycleOnboarding from "@/components/lifecycle/LifecycleOnboarding";
 
 interface Product {
   id: number | string;
@@ -778,6 +779,9 @@ export default function VotingPage() {
               </div>
               <h3 className="text-2xl font-bold text-zinc-400 mb-2">No products found</h3>
               <p className="text-zinc-500 mb-6">Try adjusting your search or filter criteria.</p>
+              {!searchTerm && filterCategory === "all" && (
+                <LifecycleOnboarding stage="voting" />
+              )}
               <button
                 onClick={() => {
                   setSearchTerm("");

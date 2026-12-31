@@ -18,6 +18,7 @@ import {
   getProductsWaitingForFriday
 } from "@/utils/productLifecycle";
 import { getProductUrl } from "@/utils/productUtils";
+import LifecycleOnboarding from "@/components/lifecycle/LifecycleOnboarding";
 
 interface Product {
   id: number | string;
@@ -382,6 +383,7 @@ export default function ComingSoonPage() {
               </div>
               <h3 className="text-2xl font-bold text-zinc-400 mb-2">No products coming soon yet</h3>
               <p className="text-zinc-500 mb-6">Check back soon as products graduate from voting!</p>
+              <LifecycleOnboarding stage="coming-soon" />
               <Link
                 href="/voting"
                 className="inline-flex items-center gap-2 px-6 py-3 bg-purple-500 hover:bg-purple-600 text-white font-bold rounded-xl transition-all duration-200 hover:scale-105"

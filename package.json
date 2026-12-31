@@ -17,6 +17,7 @@
     "image-stats": "node scripts/image-cleanup-service.js --stats-only",
     "db:migrate": "tsx scripts/run-db-migrations.ts",
     "db:migrate:data": "tsx scripts/migrate-to-database.ts",
+    "db:seed:first-product": "tsx scripts/seed-first-product.ts",
     "db:test": "tsx scripts/test-db-connection.ts"
   },
   "dependencies": {

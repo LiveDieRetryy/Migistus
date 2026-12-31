@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { appCache as cache } from '@/lib/cache';
 import { requireAdmin } from '@/lib/session';
 import { sanitizeRichText } from '@/lib/htmlSanitizer';
+import { normalizeProductNumbers } from '@/lib/products';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -27,7 +28,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         products = products.filter((product) => product.featured === (featured === 'true'));
       }
 
-      const sanitizedProducts = products.map((product: any) => ({
+      const sanitizedProducts = products.map((product: any) => normalizeProductNumbers({
         ...product,
         description: sanitizeRichText(product.description),
         fullDescription: product.fullDescription

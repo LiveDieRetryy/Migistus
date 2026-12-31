@@ -36,6 +36,15 @@ interface LifecycleStats {
   nextTransitionDate: string;
 }
 
+interface StageHistoryEntry {
+  id: number;
+  from_stage: string | null;
+  to_stage: string;
+  reason: string | null;
+  actor: string | null;
+  created_at: string;
+}
+
 export default function LifecycleControlCenter() {
   const { user, isAuthenticated } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
@@ -46,6 +55,7 @@ export default function LifecycleControlCenter() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showTransitionModal, setShowTransitionModal] = useState(false);
+  const [stageHistory, setStageHistory] = useState<StageHistoryEntry[]>([]);
   const [stats, setStats] = useState<LifecycleStats>({
     voting: 0,
     comingSoon: 0,
@@ -100,6 +110,17 @@ export default function LifecycleControlCenter() {
       console.error('Failed to load lifecycle data:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadStageHistory = async (productId: string) => {
+    setStageHistory([]);
+    const response = await fetch(`/api/products/${productId}/history`, {
+      credentials: 'include',
+    });
+    if (response.ok) {
+      const data = await response.json();
+      setStageHistory(data.history || []);
     }
   };
 
@@ -550,6 +571,7 @@ export default function LifecycleControlCenter() {
                               onClick={() => {
                                 setSelectedProduct(product);
                                 setShowTransitionModal(true);
+                                loadStageHistory(product.id);
                               }}
                               className="px-3 py-1 bg-yellow-600 hover:bg-yellow-700 rounded text-sm font-semibold transition-colors"
                             >
@@ -627,6 +649,26 @@ export default function LifecycleControlCenter() {
                   <div className="text-sm text-purple-200">Archive completed drop</div>
                 </div>
               </button>
+            </div>
+
+            <div className="mb-6 rounded-lg border border-zinc-700 bg-zinc-900/50 p-4">
+              <h4 className="mb-3 font-semibold text-white">Stage History</h4>
+              {stageHistory.length === 0 ? (
+                <p className="text-sm text-zinc-500">No prior transitions recorded.</p>
+              ) : (
+                <div className="max-h-40 space-y-2 overflow-y-auto">
+                  {stageHistory.map((entry) => (
+                    <div key={entry.id} className="text-sm">
+                      <div className="font-medium text-zinc-200">
+                        {entry.from_stage || 'created'} → {entry.to_stage}
+                      </div>
+                      <div className="text-xs text-zinc-500">
+                        {new Date(entry.created_at).toLocaleString()} · {entry.actor || 'system'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <button

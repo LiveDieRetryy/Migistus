@@ -6887,17 +6887,58 @@ export const db = {
   },
 
   async updateProductStage(productId: number, stage: string, promotedAt?: string) {
+    const client = createClient();
+    await client.connect();
+
+    try {
+      await client.query('BEGIN');
+      const current = await client.query(
+        'SELECT stage FROM products WHERE id = $1 FOR UPDATE',
+        [productId]
+      );
+      if (current.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+
+      const fromStage = String(current.rows[0].stage || 'voting');
+      const result = await client.query(
+        `UPDATE products
+         SET stage = $1,
+             stage_entered_at = CURRENT_TIMESTAMP,
+             promoted_at = $2,
+             completed_at = CASE
+               WHEN $1 = 'recently-completed' THEN CURRENT_TIMESTAMP
+               ELSE completed_at
+             END
+         WHERE id = $3
+         RETURNING *`,
+        [stage, promotedAt || new Date().toISOString(), productId]
+      );
+      await client.query(
+        `INSERT INTO product_stage_history (
+          product_id, from_stage, to_stage, reason, actor
+        ) VALUES ($1, $2, $3, $4, $5)`,
+        [productId, fromStage, stage, 'Lifecycle processor transition', 'system:lifecycle']
+      );
+      await client.query('COMMIT');
+      return result.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
+  },
+
+  async getProductStageHistory(productId: number) {
     const result = await sql`
-      UPDATE products
-      SET 
-        stage = ${stage},
-        stage_entered_at = NOW(),
-        promoted_at = ${promotedAt || new Date().toISOString()},
-        completed_at = CASE WHEN ${stage} = 'recently-completed' THEN NOW() ELSE completed_at END
-      WHERE id = ${productId}
-      RETURNING *
+      SELECT id, product_id, from_stage, to_stage, reason, actor, created_at
+      FROM product_stage_history
+      WHERE product_id = ${productId}
+      ORDER BY created_at DESC
     `;
-    return result.rows[0];
+    return result.rows;
   },
 
   async getProductStageStats() {

@@ -18,6 +18,7 @@ import {
   getDaysUntilNextFriday
 } from "@/utils/productLifecycle";
 import { getProductUrl } from "@/utils/productUtils";
+import LifecycleOnboarding from "@/components/lifecycle/LifecycleOnboarding";
 
 interface Product {
   id: number | string;
@@ -408,6 +409,7 @@ export default function CommunityDropsPage() {
               <Zap className="w-20 h-20 text-zinc-600 mx-auto mb-6" />
               <h3 className="text-2xl font-bold text-zinc-400 mb-3">No Active Drops</h3>
               <p className="text-zinc-500 mb-6">Check back soon! New drops launch every Friday.</p>
+              <LifecycleOnboarding stage="community-drops" />
               <Link 
                 href="/voting"
                 className="inline-flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-6 rounded-xl transition-all"

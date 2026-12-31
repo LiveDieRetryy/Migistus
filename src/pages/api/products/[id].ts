@@ -2,6 +2,8 @@ import { NextApiRequest, NextApiResponse } from 'next';
 import { productStorage } from '@/utils/productStorageV2';
 import { requireAdmin } from '@/lib/session';
 import { sanitizeRichText } from '@/lib/htmlSanitizer';
+import { db } from '@/lib/db';
+import { normalizeProductNumbers } from '@/lib/products';
 
 // Function to generate slug from product name
 function generateSlug(name: string): string {
@@ -37,7 +39,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       // Ensure consistent data structure
-      const normalizedProduct = {
+      const normalizedProduct = normalizeProductNumbers({
       ...product,
       description: sanitizeRichText(product.description),
       fullDescription: product.fullDescription
@@ -74,7 +76,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         spacing: 'normal',
         alignment: 'left'
       }
-    };
+    });
 
     // Add cache headers for real-time updates
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -105,7 +107,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
     
     // Update the product
-    const updated = await productStorage.updateProduct(numericId, updatedProduct);
+    const previous = await productStorage.getProduct(numericId);
+    let updated;
+    if (
+      previous &&
+      updatedProduct.stage &&
+      updatedProduct.stage !== previous.stage
+    ) {
+      updated = await db.updateProductStage(numericId, updatedProduct.stage);
+      const { stage, ...remainingUpdates } = updatedProduct;
+      if (Object.keys(remainingUpdates).length > 0) {
+        updated = await productStorage.updateProduct(numericId, remainingUpdates);
+      }
+    } else {
+      updated = await productStorage.updateProduct(numericId, updatedProduct);
+    }
     
     if (!updated) {
       return res.status(404).json({ error: 'Product not found' });
