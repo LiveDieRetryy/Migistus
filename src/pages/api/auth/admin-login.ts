@@ -98,19 +98,27 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       userAgent: req.headers['user-agent'],
     });
     setSessionCookie(res, token, current.tier);
-    await db.createAnalyticsEvent({
-      eventType: 'admin_mfa_login',
-      userId: Number(current.user_id),
-      metadata: { challengeId, ip: getClientIp(req) },
-    });
-    await db.queueEmail({
-      recipientEmail: current.email,
-      recipientName: current.username,
-      subject: 'New MIGISTUS Admin sign-in',
-      textContent: `A new Kingdom sign-in occurred from ${getClientIp(req)}. If this was not you, reset your password and revoke all sessions immediately.`,
-      htmlContent: `<p>A new Kingdom sign-in occurred from <strong>${getClientIp(req)}</strong>.</p><p>If this was not you, reset your password and revoke all sessions immediately.</p>`,
-      priority: 'high',
-    });
+    try {
+      await db.createAnalyticsEvent({
+        eventType: 'admin_mfa_login',
+        userId: Number(current.user_id),
+        metadata: { challengeId, ip: getClientIp(req) },
+      });
+    } catch (error) {
+      console.error('Failed to record Admin MFA login event:', error);
+    }
+    try {
+      await db.queueEmail({
+        recipientEmail: current.email,
+        recipientName: current.username,
+        subject: 'New MIGISTUS Admin sign-in',
+        textContent: `A new Kingdom sign-in occurred from ${getClientIp(req)}. If this was not you, reset your password and revoke all sessions immediately.`,
+        htmlContent: `<p>A new Kingdom sign-in occurred from <strong>${getClientIp(req)}</strong>.</p><p>If this was not you, reset your password and revoke all sessions immediately.</p>`,
+        priority: 'high',
+      });
+    } catch (error) {
+      console.error('Failed to queue Admin sign-in alert:', error);
+    }
     return res.status(200).json({ success: true, mfaVerified: true });
   }
 
