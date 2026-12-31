@@ -1,0 +1,21 @@
+User-agent: *
+Allow: /
+
+Disallow: /api/
+Disallow: /kingdom/
+Disallow: /admin-dashboard
+Disallow: /admin-login
+Disallow: /account/
+Disallow: /supplier-dashboard
+Disallow: /supplier-settings
+Disallow: /supplier-portal
+Disallow: /messages
+Disallow: /notifications
+Disallow: /wallet
+Disallow: /payment
+Disallow: /cart
+Disallow: /checkout
+Disallow: /maintenance
+Disallow: /beta-access
+
+Sitemap: https://www.migistus.com/sitemap.xml

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 import type { AppProps } from "next/app";
 import { useRouter } from "next/router";
 import { Analytics } from "@vercel/analytics/next";
@@ -63,14 +63,9 @@ function Web3ErrorHandler({ children }: { children: React.ReactNode }) {
 }
 
 export default function App({ Component, pageProps }: AppProps) {
-  const [mounted, setMounted] = useState(false);
-  const [maintenanceMode, setMaintenanceMode] = useState(false);
-  const [checkingMaintenance, setCheckingMaintenance] = useState(true);
   const router = useRouter();
 
   useEffect(() => {
-    setMounted(true);
-
     // Initialize user sync service early
     setTimeout(() => {
       if (typeof window !== "undefined" && (window as any).MigistusUserSync) {
@@ -85,7 +80,6 @@ export default function App({ Component, pageProps }: AppProps) {
     const checkMaintenance = async () => {
       // Don't check if we're already on maintenance or admin pages
       if (router.pathname === '/maintenance' || router.pathname.startsWith('/kingdom') || router.pathname === '/admin-login') {
-        setCheckingMaintenance(false);
         return;
       }
 
@@ -94,31 +88,15 @@ export default function App({ Component, pageProps }: AppProps) {
         const data = await response.json();
         
         if (data.maintenanceMode) {
-          setMaintenanceMode(true);
           router.push('/maintenance');
-        } else {
-          setMaintenanceMode(false);
         }
       } catch (error) {
         console.error('Failed to check maintenance status:', error);
-      } finally {
-        setCheckingMaintenance(false);
       }
     };
 
-    if (mounted) {
-      checkMaintenance();
-    }
-  }, [mounted, router]);
-
-  // Prevent hydration mismatch by not rendering until mounted
-  if (!mounted || checkingMaintenance) {
-    return (
-      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
-        <div className="text-yellow-400 text-xl">Loading...</div>
-      </div>
-    );
-  }
+    checkMaintenance();
+  }, [router.pathname]);
 
   // Check if the page has layout options
   const getLayout = (Component as any).getLayout || ((page: any) => page);

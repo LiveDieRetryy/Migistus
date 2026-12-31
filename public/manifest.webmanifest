@@ -1,0 +1,18 @@
+{
+  "name": "MIGISTUS - The Guild Marketplace",
+  "short_name": "MIGISTUS",
+  "description": "Community-driven product voting, group buying, and exclusive product drops.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#facc15",
+  "icons": [
+    {
+      "src": "/images/migistus_logo.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
