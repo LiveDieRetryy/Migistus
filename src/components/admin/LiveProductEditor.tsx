@@ -68,6 +68,8 @@ interface ProductData {
     estimatedDays: number;
     regions: string[];
   };
+  returnPolicy: string;
+  faqs: Array<{ question: string; answer: string }>;
   socialMetrics: {
     likes: number;
     shares: number;
@@ -124,6 +126,8 @@ const LiveProductEditor: React.FC<LiveProductEditorProps> = ({
       estimatedDays: 7,
       regions: ['US', 'Canada', 'EU']
     },
+    returnPolicy: '30-day returns for unused products in original packaging.',
+    faqs: [],
     socialMetrics: {
       likes: 0,
       shares: 0,
@@ -783,6 +787,96 @@ const LiveProductEditor: React.FC<LiveProductEditorProps> = ({
                     className="bg-green-600 hover:bg-green-700 text-white px-3 py-2 rounded-lg transition"
                   >
                     <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeSection === 'shipping' && (
+              <div className="space-y-5">
+                <h3 className="text-lg font-semibold text-white">Shipping, Warranty & Returns</h3>
+                <label className="flex items-center gap-3 text-sm text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={product.shipping.free}
+                    onChange={(e) => updateNestedField('shipping', 'free', e.target.checked)}
+                  />
+                  Free shipping
+                </label>
+                <label className="block text-sm text-zinc-300">
+                  Estimated delivery days
+                  <input
+                    type="number"
+                    min="1"
+                    value={product.shipping.estimatedDays}
+                    onChange={(e) => updateNestedField('shipping', 'estimatedDays', parseInt(e.target.value) || 1)}
+                    className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-white"
+                  />
+                </label>
+                <label className="block text-sm text-zinc-300">
+                  Shipping regions
+                  <input
+                    value={product.shipping.regions.join(', ')}
+                    onChange={(e) => updateNestedField(
+                      'shipping',
+                      'regions',
+                      e.target.value.split(',').map((region) => region.trim()).filter(Boolean)
+                    )}
+                    className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-white"
+                    placeholder="United States, Canada"
+                  />
+                </label>
+                <label className="block text-sm text-zinc-300">
+                  Warranty
+                  <textarea
+                    value={product.warranty}
+                    onChange={(e) => updateProduct('warranty', e.target.value)}
+                    className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-white"
+                    rows={3}
+                  />
+                </label>
+                <label className="block text-sm text-zinc-300">
+                  Return policy
+                  <textarea
+                    value={product.returnPolicy}
+                    onChange={(e) => updateProduct('returnPolicy', e.target.value)}
+                    className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-white"
+                    rows={3}
+                  />
+                </label>
+                <div className="space-y-3">
+                  <div className="font-semibold text-white">FAQs</div>
+                  {product.faqs.map((faq, index) => (
+                    <div key={index} className="rounded-lg border border-zinc-700 bg-zinc-800/50 p-3">
+                      <input
+                        value={faq.question}
+                        onChange={(e) => {
+                          const faqs = [...product.faqs];
+                          faqs[index] = { ...faqs[index], question: e.target.value };
+                          updateProduct('faqs', faqs);
+                        }}
+                        className="w-full rounded-lg border border-zinc-600 bg-zinc-900 px-3 py-2 text-white"
+                        placeholder="Question"
+                      />
+                      <textarea
+                        value={faq.answer}
+                        onChange={(e) => {
+                          const faqs = [...product.faqs];
+                          faqs[index] = { ...faqs[index], answer: e.target.value };
+                          updateProduct('faqs', faqs);
+                        }}
+                        className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-900 px-3 py-2 text-white"
+                        placeholder="Answer"
+                        rows={2}
+                      />
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => updateProduct('faqs', [...product.faqs, { question: '', answer: '' }])}
+                    className="rounded-lg bg-zinc-700 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-600"
+                  >
+                    Add FAQ
                   </button>
                 </div>
               </div>

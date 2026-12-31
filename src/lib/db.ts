@@ -429,7 +429,7 @@ export const db = {
       INSERT INTO products (
         name, description, image, goal, link, timeframe, category, 
         votes, featured, pledges, pricing_tiers, slug, stage, status,
-        vote_end_date, details, created_at
+        vote_end_date, details, supplier_id, supplier_name, created_at
       ) VALUES (
         ${data.name}, ${data.description}, ${data.image}, ${data.goal || 0}, 
         ${data.link || ''}, ${data.timeframe || '30 days'}, ${data.category || 'General'},
@@ -438,6 +438,8 @@ export const db = {
         ${data.slug}, ${data.stage || 'voting'}, ${data.status || 'active'},
         ${data.vote_end_date || data.voteEndDate || null},
         ${JSON.stringify(data.details || {})},
+        ${data.supplierId || null},
+        ${data.supplierName || null},
         ${data.created_at || data.createdAt || new Date().toISOString()}
       )
       RETURNING *

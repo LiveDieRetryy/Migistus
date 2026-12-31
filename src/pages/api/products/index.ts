@@ -5,6 +5,7 @@ import { appCache as cache } from '@/lib/cache';
 import { requireAdmin } from '@/lib/session';
 import { sanitizeRichText } from '@/lib/htmlSanitizer';
 import { normalizeProductNumbers } from '@/lib/products';
+import { getSessionFromRequest } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -22,6 +23,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
       
       let products = await db.getProducts();
+      const session = await getSessionFromRequest(req);
+      if (session?.tier !== 'Admin') {
+        products = products.filter((product) =>
+          !['pending', 'pending-review', 'rejected', 'draft'].includes(String(product.status))
+          && !['pending', 'pending-review', 'rejected', 'draft'].includes(String(product.stage))
+        );
+      }
       if (stage) products = products.filter((product) => product.stage === stage);
       if (category) products = products.filter((product) => product.category === category);
       if (featured !== undefined) {

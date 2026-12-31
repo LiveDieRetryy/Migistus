@@ -105,13 +105,14 @@ export default function SupplierDashboard() {
       // Add supplier-specific data to the product
       const supplierProductData = {
         ...productData,
-        supplier: {
-          ...productData.supplier,
-          name: supplierName,
-        },
-        status: 'pending-review', // Set status as pending review for supplier submissions
+        status: 'pending-review',
         submittedBy: 'supplier',
-        supplierId: localStorage.getItem("supplierId")
+        details: {
+          ...(productData.details || {}),
+          supplier: {
+            name: supplierName,
+          },
+        }
       };
 
       const response = await fetch('/api/products/create', {
