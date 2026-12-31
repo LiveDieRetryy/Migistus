@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node server.js",
     "dev:next": "next dev",
-    "build": "next build",
+    "build": "node scripts/build-vercel.mjs",
+    "build:public": "next build",
     "dev:kingdom": "npm --prefix kingdom-app run dev",
     "build:kingdom": "npm --prefix kingdom-app run build",
     "sync:kingdom": "node scripts/sync-kingdom-pages.mjs",

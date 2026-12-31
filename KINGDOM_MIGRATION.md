@@ -62,6 +62,7 @@ Kingdom project:
 
 - `KINGDOM_BACKEND_URL=https://www.migistus.com`
 - `NEXT_PUBLIC_PUBLIC_APP_URL=https://www.migistus.com`
+- `KINGDOM_APP_BUILD=true`
 
 Existing public project, only after Kingdom acceptance:
 
@@ -77,6 +78,8 @@ the repository root so shared audited source remains available.
 
 - Install command: `npm ci`
 - Build command: `npm run build:kingdom`
+- Add `KINGDOM_APP_BUILD=true`; this lets Vercel's default `npm run build`
+  command select the Kingdom build when project command fields are locked
 - Output directory: `kingdom-app/.next`
 - Domain: `kingdom.migistus.com`
 

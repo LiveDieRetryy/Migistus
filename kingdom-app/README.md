@@ -40,6 +40,7 @@ Required Kingdom environment variables:
 
 - `KINGDOM_BACKEND_URL=https://www.migistus.com`
 - `NEXT_PUBLIC_PUBLIC_APP_URL=https://www.migistus.com`
+- `KINGDOM_APP_BUILD=true`
 
 Kingdom uses the existing authenticated polling fallbacks for notifications.
 Do not configure `NEXT_PUBLIC_USE_SOCKETIO=true` there: its current Socket.IO
