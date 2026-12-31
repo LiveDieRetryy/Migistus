@@ -581,7 +581,7 @@ export default function ProductPoolEditor() {
                     Edit
                   </button>
                   <Link
-                    href={`/products/${product.slug || slugify(product.name)}`}
+                    href={`${process.env.NEXT_PUBLIC_PUBLIC_APP_URL || ''}/products/${product.slug || slugify(product.name)}`}
                     target="_blank"
                     className="block w-full bg-zinc-900 border border-yellow-400/50 text-yellow-400 hover:bg-yellow-400 hover:text-black text-sm py-2 rounded font-medium text-center transition-colors"
                     onClick={e => e.stopPropagation()}
@@ -711,7 +711,7 @@ export default function ProductPoolEditor() {
                       }}
                     />
                     <a
-                      href={`/products/${formData.slug ?? slugify(formData.name)}`}
+                      href={`${process.env.NEXT_PUBLIC_PUBLIC_APP_URL || ''}/products/${formData.slug ?? slugify(formData.name)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="ml-2 px-2 py-1 text-xs bg-yellow-400 text-black rounded hover:bg-yellow-300 transition"

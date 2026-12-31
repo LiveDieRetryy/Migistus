@@ -19,6 +19,40 @@ type TierSettings = {
 
 type RewardsData = Record<Tier, TierSettings>;
 
+function createDefaultRewards(): RewardsData {
+  return {
+    Initiate: { ...DEFAULT_SETTINGS, socialCards: { titles: [], banners: [], description: '' } },
+    Guild: { ...DEFAULT_SETTINGS, socialCards: { titles: [], banners: [], description: '' } },
+    MIGISTUS: { ...DEFAULT_SETTINGS, socialCards: { titles: [], banners: [], description: '' } },
+  };
+}
+
+function normalizeRewards(data: unknown): RewardsData {
+  const defaults = createDefaultRewards();
+  const candidate = data && typeof data === 'object'
+    ? data as Partial<Record<Tier, Partial<TierSettings>>>
+    : {};
+
+  for (const tier of TIERS) {
+    const value = candidate[tier] || {};
+    defaults[tier] = {
+      perks: Array.isArray(value.perks) ? value.perks : [],
+      votingMultiplier: Number(value.votingMultiplier ?? DEFAULT_SETTINGS.votingMultiplier),
+      chatCooldown: Number(value.chatCooldown ?? DEFAULT_SETTINGS.chatCooldown),
+      discount: Number(value.discount ?? DEFAULT_SETTINGS.discount),
+      socialCards: {
+        titles: Array.isArray(value.socialCards?.titles) ? value.socialCards.titles : [],
+        banners: Array.isArray(value.socialCards?.banners) ? value.socialCards.banners : [],
+        description: typeof value.socialCards?.description === 'string'
+          ? value.socialCards.description
+          : '',
+      },
+    };
+  }
+
+  return defaults;
+}
+
 const DEFAULT_SETTINGS: TierSettings = {
   perks: [],
   votingMultiplier: 1,
@@ -28,11 +62,7 @@ const DEFAULT_SETTINGS: TierSettings = {
 };
 
 export default function TierRewardEditorPage() {
-  const [rewards, setRewards] = useState<RewardsData>({
-    Initiate: { ...DEFAULT_SETTINGS },
-    Guild: { ...DEFAULT_SETTINGS },
-    MIGISTUS: { ...DEFAULT_SETTINGS },
-  });
+  const [rewards, setRewards] = useState<RewardsData>(createDefaultRewards);
   const [original, setOriginal] = useState<RewardsData>(rewards);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -47,14 +77,9 @@ export default function TierRewardEditorPage() {
     fetch("/api/tier-rewards")
       .then(res => res.json())
       .then(data => {
-        // Ensure socialCards exists for each tier
-        for (const tier of TIERS) {
-          if (!data[tier].socialCards) {
-            data[tier].socialCards = { titles: [], banners: [], description: "" };
-          }
-        }
-        setRewards(data);
-        setOriginal(data);
+        const normalized = normalizeRewards(data);
+        setRewards(normalized);
+        setOriginal(normalized);
       })
       .finally(() => setLoading(false));
   }, []);

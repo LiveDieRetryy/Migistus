@@ -47,6 +47,16 @@ const nextConfig = {
         destination: `${publicAppUrl}/staff-picks`,
         permanent: false,
       },
+      {
+        source: '/account/:path*',
+        destination: `${publicAppUrl}/account/:path*`,
+        permanent: false,
+      },
+      {
+        source: '/contact',
+        destination: `${publicAppUrl}/contact`,
+        permanent: false,
+      },
     ];
   },
   async rewrites() {

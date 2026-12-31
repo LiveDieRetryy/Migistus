@@ -251,7 +251,7 @@ export default function VotingStatsPage() {
                         )}
                         <div className="flex-1">
                           <Link
-                            href={`/products/${product.slug || slugify(product.name)}`}
+                            href={`${process.env.NEXT_PUBLIC_PUBLIC_APP_URL || ''}/products/${product.slug || slugify(product.name)}`}
                             className="text-lg font-semibold text-yellow-400 hover:underline"
                           >
                             {product.name}

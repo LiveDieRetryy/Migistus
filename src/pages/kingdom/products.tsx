@@ -451,7 +451,7 @@ export default function KingdomProducts() {
                   <div 
                     key={product.id} 
                     className="group flex items-center justify-between p-5 bg-zinc-800/50 hover:bg-zinc-800 rounded-2xl transition-all duration-300 hover:scale-[1.02] border-2 border-transparent hover:border-zinc-700 cursor-pointer"
-                    onClick={() => router.push(`/products/${product.slug || product.id}`)}
+                    onClick={() => window.location.assign(`${process.env.NEXT_PUBLIC_PUBLIC_APP_URL || ''}/products/${product.slug || product.id}`)}
                   >
                     <div className="flex items-center space-x-4 flex-1">
                       <div className="relative flex-shrink-0">
@@ -492,7 +492,7 @@ export default function KingdomProducts() {
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          router.push(`/products/${product.slug || product.id}`);
+                          window.location.assign(`${process.env.NEXT_PUBLIC_PUBLIC_APP_URL || ''}/products/${product.slug || product.id}`);
                         }}
                         className="px-5 py-2.5 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-500 hover:to-green-600 text-white rounded-xl text-sm font-bold transition-all hover:shadow-lg hover:shadow-green-500/30"
                       >
@@ -639,7 +639,7 @@ export default function KingdomProducts() {
                         </div>
                         <div className="flex gap-2">
                           <button
-                            onClick={() => router.push(`/products/${product.slug || product.id}`)}
+                            onClick={() => window.location.assign(`${process.env.NEXT_PUBLIC_PUBLIC_APP_URL || ''}/products/${product.slug || product.id}`)}
                             className="flex-1 px-3 py-2 bg-gradient-to-r from-green-600 to-green-700 text-white rounded-lg hover:from-green-700 hover:to-green-800 text-sm font-medium transition-all"
                           >
                             View

@@ -48,7 +48,7 @@ type AnalyticsData = {
 };
 
 export default function KingdomStaffPicksPage() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [staffPicks, setStaffPicks] = useState<Product[]>([]);
@@ -75,13 +75,13 @@ export default function KingdomStaffPicksPage() {
   });
 
   useEffect(() => {
-    // Check admin access
-    if (!user || (!user.email?.includes('admin') && !user.username?.toLowerCase().includes('admin'))) {
-      router.push('/staff-picks');
+    if (authLoading) return;
+    if (user?.tier !== 'Admin') {
+      window.location.assign(`${process.env.NEXT_PUBLIC_PUBLIC_APP_URL || ''}/staff-picks`);
       return;
     }
     fetchData();
-  }, [user, router]);
+  }, [authLoading, router, user?.tier]);
 
   const fetchData = async () => {
     try {

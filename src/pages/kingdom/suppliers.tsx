@@ -365,7 +365,7 @@ export default function KingdomSuppliers() {
                             </div>
                             {application.staffConversationId && (
                               <a
-                                href={`/messages?conversation=${application.staffConversationId}&username=MIGISTUS`}
+                                href={`${process.env.NEXT_PUBLIC_PUBLIC_APP_URL || ''}/messages?conversation=${application.staffConversationId}&username=MIGISTUS`}
                                 className="mt-3 inline-block rounded-lg bg-yellow-500 px-3 py-2 font-semibold text-black hover:bg-yellow-400"
                               >
                                 Open Supplier Conversation
