@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { serialize } from 'cookie';
+import { isBetaModeEnabled } from '@/lib/betaMode';
 
 const BETA_PASSWORD = process.env.BETA_PASSWORD || '';
 
@@ -23,7 +24,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   // Check if beta access is enabled (admin can disable it)
-  const betaModeEnabled = process.env.NEXT_PUBLIC_BETA_MODE_ENABLED !== 'false';
+  const betaModeEnabled = await isBetaModeEnabled();
 
   if (!betaModeEnabled) {
     // Beta mode disabled - allow all access

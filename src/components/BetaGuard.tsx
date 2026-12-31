@@ -9,27 +9,26 @@ export default function BetaGuard({ children }: BetaGuardProps) {
   const router = useRouter();
 
   useEffect(() => {
-    // Skip beta guard entirely in development
-    if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development') {
-      return;
-    }
+    if (process.env.NODE_ENV === 'development'
+      || router.pathname === '/beta-access'
+      || router.pathname.startsWith('/kingdom')
+      || router.pathname === '/admin-login'
+      || router.pathname === '/admin-forgot-password') return;
 
-    // Skip beta check for the beta-access page itself
-    if (router.pathname === '/beta-access') {
-      return;
-    }
+    let active = true;
+    fetch('/api/auth/beta-status', { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Beta status returned ${response.status}`);
+        const status = await response.json();
+        if (active && status.betaModeEnabled && !status.authorized) {
+          await router.replace('/beta-access');
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to verify beta access state:', error);
+      });
 
-    // Check if beta mode is enabled by admin - default to true if not set
-    const betaModeValue = localStorage.getItem('betaModeEnabled');
-    const betaModeEnabled = betaModeValue === null ? true : betaModeValue === 'true';
-
-    // If beta mode is disabled, allow access
-    if (!betaModeEnabled) {
-      return;
-    }
-
-    // Beta authentication is now server-side only via betaAuth cookie
-    // No client-side check needed
+    return () => { active = false; };
   }, [router.pathname, router]);
 
   return <>{children}</>;

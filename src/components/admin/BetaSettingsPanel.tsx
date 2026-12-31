@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
-import { AlertCircle, CheckCircle2, Copy, Settings } from 'lucide-react';
+import { AlertCircle, Settings } from 'lucide-react';
 
 export default function BetaSettingsPanel() {
   const [betaModeEnabled, setBetaModeEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -24,10 +23,19 @@ export default function BetaSettingsPanel() {
     fetchSettings();
   }, []);
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const toggleBetaMode = async () => {
+    const enabled = !betaModeEnabled;
+    const response = await fetch('/api/admin/beta-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      alert(data.error || 'Failed to update beta mode');
+      return;
+    }
+    setBetaModeEnabled(enabled);
   };
 
   if (loading) {
@@ -67,66 +75,27 @@ export default function BetaSettingsPanel() {
       <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6">
         <div className="flex items-center gap-2 mb-3">
           <AlertCircle className="w-4 h-4 text-blue-600" />
-          <p className="text-sm font-medium text-gray-900">How to Change Beta Mode</p>
+          <p className="text-sm font-medium text-gray-900">Shared production setting</p>
         </div>
         <p className="text-sm text-gray-600 mb-4">
-          Beta mode requires environment variable configuration and redeployment. Follow these steps:
+          This setting is stored in the shared database and applies to the public
+          website immediately. Both Kingdom deployments read the same value.
         </p>
 
         <ol className="space-y-3 ml-5 list-decimal text-sm text-gray-700">
-          <li>Update your environment configuration</li>
-          <li>Add or modify the environment variable</li>
-          <li>Redeploy your application</li>
+          <li>Toggle the setting below</li>
+          <li>Refresh the public website in a clean browser session</li>
+          <li>Use the same control to restore the previous state</li>
         </ol>
       </div>
 
       <div className="space-y-3">
-        <div className="text-sm font-medium text-gray-900">Environment Variable to Set:</div>
-
-        <div className="bg-white border border-gray-200 rounded-lg p-4 font-mono text-xs">
-          <div className="flex items-center justify-between">
-            <span>
-              <span className="text-blue-600">NEXT_PUBLIC_BETA_MODE_ENABLED</span>
-              <span className="text-gray-500">=</span>
-              <span className="text-green-600">{betaModeEnabled ? 'true' : 'false'}</span>
-            </span>
-            <button
-              onClick={() => copyToClipboard(`NEXT_PUBLIC_BETA_MODE_ENABLED=${betaModeEnabled ? 'true' : 'false'}`)}
-              className="ml-2 p-1 hover:bg-gray-100 rounded transition-colors"
-              title="Copy to clipboard"
-            >
-              {copied ? (
-                <CheckCircle2 className="w-4 h-4 text-green-600" />
-              ) : (
-                <Copy className="w-4 h-4 text-gray-400" />
-              )}
-            </button>
-          </div>
-        </div>
-
-        <div className="pt-2">
-          <p className="text-xs text-gray-500 mb-2">To toggle beta mode, change the value to:</p>
-          <div className="bg-white border border-gray-200 rounded-lg p-4 font-mono text-xs">
-            <div className="flex items-center justify-between">
-              <span>
-                <span className="text-blue-600">NEXT_PUBLIC_BETA_MODE_ENABLED</span>
-                <span className="text-gray-500">=</span>
-                <span className="text-green-600">{betaModeEnabled ? 'false' : 'true'}</span>
-              </span>
-              <button
-                onClick={() => copyToClipboard(`NEXT_PUBLIC_BETA_MODE_ENABLED=${betaModeEnabled ? 'false' : 'true'}`)}
-                className="ml-2 p-1 hover:bg-gray-100 rounded transition-colors"
-                title="Copy to clipboard"
-              >
-                {copied ? (
-                  <CheckCircle2 className="w-4 h-4 text-green-600" />
-                ) : (
-                  <Copy className="w-4 h-4 text-gray-400" />
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
+        <button
+          onClick={toggleBetaMode}
+          className="w-full rounded-lg bg-yellow-500 px-4 py-3 font-semibold text-black hover:bg-yellow-400"
+        >
+          {betaModeEnabled ? 'Disable public beta protection' : 'Enable public beta protection'}
+        </button>
       </div>
 
       <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">

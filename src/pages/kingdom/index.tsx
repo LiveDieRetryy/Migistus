@@ -69,13 +69,13 @@ export default function KingsDomainPage() {
   useEffect(() => {
     setLoading(false);
     loadDashboardData();
-
-    const betaModeValue = localStorage.getItem("betaModeEnabled");
-    const betaMode = betaModeValue === null ? true : betaModeValue === "true";
-    setBetaModeEnabled(betaMode);
-    if (betaModeValue === null) {
-      localStorage.setItem("betaModeEnabled", "true");
-    }
+    fetch('/api/admin/beta-settings', { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Beta settings returned ${response.status}`);
+        const data = await response.json();
+        setBetaModeEnabled(data.betaModeEnabled === true);
+      })
+      .catch((error) => console.error('Failed to load beta mode:', error));
 
     const interval = setInterval(loadDashboardData, 30000);
     return () => clearInterval(interval);
@@ -167,15 +167,23 @@ export default function KingsDomainPage() {
     }
   };
 
-  const toggleBetaMode = () => {
+  const toggleBetaMode = async () => {
     const newState = !betaModeEnabled;
+    const response = await fetch('/api/admin/beta-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: newState }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      alert(data.error || 'Failed to update beta mode');
+      return;
+    }
+
     setBetaModeEnabled(newState);
-    localStorage.setItem("betaModeEnabled", String(newState));
-    
-    // Show confirmation message
-    alert(newState 
-      ? "✅ Beta Mode ENABLED - Website is now protected with password" 
-      : "⚠️ Beta Mode DISABLED - Website is now publicly accessible"
+    alert(newState
+      ? '✅ Beta Mode ENABLED across the public website'
+      : '✅ Beta Mode DISABLED across the public website'
     );
   };
 

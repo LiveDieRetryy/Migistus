@@ -19,7 +19,7 @@ export default function BetaAccess() {
 
     const checkBetaMode = async () => {
       try {
-        const response = await fetch('/api/admin/beta-settings');
+        const response = await fetch('/api/auth/beta-status', { cache: 'no-store' });
         if (response.ok) {
           const data = await response.json();
           if (!data.betaModeEnabled) {
