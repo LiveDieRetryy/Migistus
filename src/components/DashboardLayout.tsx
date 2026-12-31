@@ -240,13 +240,17 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
     const fetchBadgeData = async () => {
       try {
+        const canFetch = (allowedRoles: string[]) =>
+          !staffRole || staffRole === 'super_admin' || allowedRoles.includes(staffRole);
+        const optionalFetch = (allowed: boolean, url: string) =>
+          allowed ? fetch(url).catch(() => null) : Promise.resolve(null);
         const [usersRes, productsRes, supplierProductsRes, supplierApplicationsRes, refundsRes, reportsRes] = await Promise.all([
-          fetch("/api/users").catch(() => null),
-          fetch("/api/products").catch(() => null),
-          fetch("/api/admin/supplier-product-stats").catch(() => null),
-          fetch("/api/admin/supplier-application-stats").catch(() => null),
-          fetch("/api/refunds").catch(() => null),
-          fetch("/api/reports").catch(() => null),
+          optionalFetch(canFetch(['support', 'supplier_reviewer', 'operations', 'marketing']), "/api/users"),
+          optionalFetch(canFetch(['supplier_reviewer', 'operations']), "/api/products"),
+          optionalFetch(canFetch(['supplier_reviewer', 'operations']), "/api/admin/supplier-product-stats"),
+          optionalFetch(canFetch(['supplier_reviewer', 'operations']), "/api/admin/supplier-application-stats"),
+          optionalFetch(canFetch(['finance']), "/api/refunds"),
+          optionalFetch(canFetch(['support', 'operations']), "/api/reports"),
         ]);
 
         const [usersData, productsData, supplierProductsData, supplierApplicationsData, refundsData, reportsData] = await Promise.all([
@@ -296,7 +300,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     fetchBadgeData();
     const interval = setInterval(fetchBadgeData, 30000); // Update every 30 seconds
     return () => clearInterval(interval);
-  }, [authLoading, user?.tier]);
+  }, [authLoading, staffRole, user?.tier]);
 
   if (authLoading) {
     return <div className="min-h-screen bg-zinc-950 flex items-center justify-center text-yellow-400">Checking administrator access...</div>;
