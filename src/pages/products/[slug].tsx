@@ -99,6 +99,8 @@ interface Product {
     estimatedDays: number;
     regions: string[];
   };
+  faqs?: Array<{ question: string; answer: string }>;
+  returnPolicy?: string;
   socialMetrics?: {
     likes: number;
     shares: number;
@@ -2665,8 +2667,8 @@ export default function ProductPage() {
                       <div className="flex items-center space-x-3 p-4 bg-orange-500/10 border border-orange-500/30 rounded-lg">
                         <RotateCcw className="w-5 h-5 text-orange-400" />
                         <div className="text-sm">
-                          <div className="text-white font-medium">30-Day Return Policy</div>
-                          <div className="text-orange-300">Full refund if not satisfied</div>
+                          <div className="text-white font-medium">{product.returnPolicy || '30-Day Return Policy'}</div>
+                          <div className="text-orange-300">Returns and refunds are reviewed under the MIGISTUS policy.</div>
                         </div>
                       </div>
 
@@ -2677,6 +2679,18 @@ export default function ProductPage() {
                           <div className="text-green-300">Protected by MIGISTUS guarantee</div>
                         </div>
                       </div>
+
+                      {product.faqs && product.faqs.length > 0 && (
+                        <div className="mt-6 space-y-3">
+                          <h4 className="text-white font-medium">Frequently Asked Questions</h4>
+                          {product.faqs.map((faq, index) => (
+                            <div key={`${faq.question}-${index}`} className="rounded-lg border border-zinc-700 bg-zinc-800/50 p-4">
+                              <div className="font-semibold text-white">{faq.question}</div>
+                              <div className="mt-1 text-sm leading-6 text-zinc-400">{faq.answer}</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

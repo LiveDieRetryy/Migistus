@@ -113,9 +113,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           'Availability': 'Community Drop',
           'Quality': 'Premium'
         },
-        supplier: product.supplier || {
+        supplier: product.details?.supplier || product.supplier || {
           name: 'MIGISTUS Partners',
-          rating: 4.8
+          rating: 5,
+          verified: true,
+          location: 'MIGISTUS Verified'
         }
       });
 

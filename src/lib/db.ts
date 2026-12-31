@@ -429,7 +429,7 @@ export const db = {
       INSERT INTO products (
         name, description, image, goal, link, timeframe, category, 
         votes, featured, pledges, pricing_tiers, slug, stage, status,
-        vote_end_date, created_at
+        vote_end_date, details, created_at
       ) VALUES (
         ${data.name}, ${data.description}, ${data.image}, ${data.goal || 0}, 
         ${data.link || ''}, ${data.timeframe || '30 days'}, ${data.category || 'General'},
@@ -437,6 +437,7 @@ export const db = {
         ${JSON.stringify(data.pricingTiers || data.pricing_tiers || [])},
         ${data.slug}, ${data.stage || 'voting'}, ${data.status || 'active'},
         ${data.vote_end_date || data.voteEndDate || null},
+        ${JSON.stringify(data.details || {})},
         ${data.created_at || data.createdAt || new Date().toISOString()}
       )
       RETURNING *
@@ -465,6 +466,7 @@ export const db = {
     if (data.status !== undefined) { updates.push(`status = $${updates.length + 1}`); values.push(data.status); }
     if (data.vote_end_date !== undefined) { updates.push(`vote_end_date = $${updates.length + 1}`); values.push(data.vote_end_date); }
     if (data.voteEndDate !== undefined) { updates.push(`vote_end_date = $${updates.length + 1}`); values.push(data.voteEndDate); }
+    if (data.details !== undefined) { updates.push(`details = $${updates.length + 1}`); values.push(JSON.stringify(data.details)); }
 
     if (updates.length === 0) return null;
 

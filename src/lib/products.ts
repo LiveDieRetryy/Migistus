@@ -15,7 +15,10 @@ const numericFields = [
 ] as const;
 
 export function normalizeProductNumbers<T extends Record<string, unknown>>(product: T): T {
-  const normalized: Record<string, unknown> = { ...product };
+  const details = product.details && typeof product.details === 'object'
+    ? product.details as Record<string, unknown>
+    : {};
+  const normalized: Record<string, unknown> = { ...product, ...details };
 
   for (const field of numericFields) {
     const value = normalized[field];

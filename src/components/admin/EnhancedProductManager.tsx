@@ -51,6 +51,7 @@ interface Product {
   warrantyInfo?: string;
   shippingInfo?: string;
   returnPolicy?: string;
+  details?: Record<string, any>;
   tags?: string[];
 }
 
@@ -1627,6 +1628,41 @@ export default function EnhancedProductManager({ product, onSave, onCancel }: En
           {/* Settings Tab */}
           {activeTab === 'settings' && (
             <div className="space-y-6">
+              <div className="grid gap-4">
+                <label className="text-sm font-semibold text-zinc-300">
+                  Warranty
+                  <textarea
+                    value={(editedProduct as any).details?.warranty || editedProduct.warrantyInfo || ''}
+                    onChange={(e) => setEditedProduct(prev => ({
+                      ...prev,
+                      warrantyInfo: e.target.value,
+                      details: {
+                        ...(prev as any).details,
+                        warranty: e.target.value
+                      }
+                    } as Product))}
+                    className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white"
+                    rows={2}
+                  />
+                </label>
+                <label className="text-sm font-semibold text-zinc-300">
+                  Return Policy
+                  <textarea
+                    value={(editedProduct as any).details?.returnPolicy || editedProduct.returnPolicy || ''}
+                    onChange={(e) => setEditedProduct(prev => ({
+                      ...prev,
+                      returnPolicy: e.target.value,
+                      details: {
+                        ...(prev as any).details,
+                        returnPolicy: e.target.value
+                      }
+                    } as Product))}
+                    className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white"
+                    rows={2}
+                  />
+                </label>
+              </div>
+
               {/* Stats Grid */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="group">

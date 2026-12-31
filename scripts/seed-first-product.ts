@@ -25,6 +25,35 @@ async function main() {
     SELECT id, slug FROM products WHERE slug = ${candidate.slug} LIMIT 1
   `;
   if (existing.rows[0]) {
+    await sql`
+      UPDATE products
+      SET details = ${JSON.stringify({
+        supplier: {
+          name: 'MIGISTUS Partners',
+          rating: 5,
+          verified: true,
+          location: 'MIGISTUS Verified'
+        },
+        warranty: 'Covered by the MIGISTUS 1-year hardware support guarantee.',
+        returnPolicy: '30-day returns for unused products in original packaging.',
+        shipping: {
+          free: true,
+          estimatedDays: 7,
+          regions: ['United States']
+        },
+        faqs: [
+          {
+            question: 'When will this product ship?',
+            answer: 'If the drop reaches its goal, fulfillment begins after the drop closes. Estimated delivery is 7 days.'
+          },
+          {
+            question: 'What happens if the voting target is not reached?',
+            answer: 'The product remains in voting until the next lifecycle review.'
+          }
+        ]
+      })}::jsonb
+      WHERE id = ${existing.rows[0].id}
+    `;
     process.stdout.write(`Existing product ${existing.rows[0].id} (${candidate.slug})`);
     return;
   }
@@ -33,7 +62,7 @@ async function main() {
     INSERT INTO products (
       name, slug, description, price, image, category, stage,
       stage_entered_at, goal, votes, pledges, featured, status,
-      timeframe, created_at, updated_at
+      timeframe, details, created_at, updated_at
     ) VALUES (
       ${candidate.name},
       ${candidate.slug},
@@ -49,6 +78,31 @@ async function main() {
       false,
       'active',
       '30 days',
+      ${JSON.stringify({
+        supplier: {
+          name: 'MIGISTUS Partners',
+          rating: 5,
+          verified: true,
+          location: 'MIGISTUS Verified'
+        },
+        warranty: 'Covered by the MIGISTUS 1-year hardware support guarantee.',
+        returnPolicy: '30-day returns for unused products in original packaging.',
+        shipping: {
+          free: true,
+          estimatedDays: 7,
+          regions: ['United States']
+        },
+        faqs: [
+          {
+            question: 'When will this product ship?',
+            answer: 'If the drop reaches its goal, fulfillment begins after the drop closes. Estimated delivery is 7 days.'
+          },
+          {
+            question: 'What happens if the voting target is not reached?',
+            answer: 'The product remains in voting until the next lifecycle review.'
+          }
+        ]
+      })}::jsonb,
       CURRENT_TIMESTAMP,
       CURRENT_TIMESTAMP
     )
