@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { activityTracker } from "@/utils/activityTracker";
@@ -12,6 +12,8 @@ export default function AdminLoginPage() {
   const [challengeId, setChallengeId] = useState('');
   const [mfaCode, setMfaCode] = useState('');
   const [maskedEmail, setMaskedEmail] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const router = useRouter();
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -20,49 +22,55 @@ export default function AdminLoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
     setError("");
 
-    // Track admin login attempt
-    activityTracker.trackAdminAction("admin_login_attempt", {
-      username: form.username,
-      timestamp: new Date().toISOString(),
-      userAgent: typeof navigator !== "undefined" ? navigator.userAgent : null,
-      ip: "client-side", // Server would track actual IP
-    });
-
-    const res = await fetch("/api/auth/admin-login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(challengeId
-        ? { challengeId, mfaCode }
-        : form),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.mfaRequired) {
-        setChallengeId(data.challengeId);
-        setMaskedEmail(data.maskedEmail);
-        return;
-      }
-      if (data.developmentBypass) {
-        console.warn('Prelaunch beta-mode Admin login enabled');
-      }
-      // Track successful admin login
-      activityTracker.trackAdminAction("admin_login_success", {
+    try {
+      // Track admin login attempt
+      activityTracker.trackAdminAction("admin_login_attempt", {
         username: form.username,
-        redirectTo: "/kingdom",
+        timestamp: new Date().toISOString(),
+        userAgent: typeof navigator !== "undefined" ? navigator.userAgent : null,
+        ip: "client-side",
       });
 
-      window.location.href = "/kingdom";
-    } else {
+      const res = await fetch("/api/auth/admin-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(challengeId
+          ? { challengeId, mfaCode }
+          : form),
+      });
       const data = await res.json();
-      setError(data.error || "Login failed");
+      if (res.ok) {
+        if (data.mfaRequired) {
+          setChallengeId(data.challengeId);
+          setMaskedEmail(data.maskedEmail);
+          return;
+        }
+        if (data.developmentBypass) {
+          console.warn('Prelaunch beta-mode Admin login enabled');
+        }
+        activityTracker.trackAdminAction("admin_login_success", {
+          username: form.username,
+          redirectTo: "/kingdom",
+        });
+        window.location.href = "/kingdom";
+        return;
+      }
 
-      // Track failed admin login
+      setError(data.error || "Login failed");
       activityTracker.trackAdminAction("admin_login_failed", {
         username: form.username,
         error: data.error || "Login failed",
       });
+    } catch {
+      setError("Unable to contact the sign-in service. Please try again.");
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -136,9 +144,14 @@ export default function AdminLoginPage() {
           )}
           <button
             type="submit"
-            className="w-full bg-yellow-500 hover:bg-yellow-400 text-black font-bold py-2 rounded transition"
+            disabled={submitting}
+            className="w-full bg-yellow-500 hover:bg-yellow-400 disabled:cursor-not-allowed disabled:opacity-60 text-black font-bold py-2 rounded transition"
           >
-            {challengeId ? 'Verify & Sign In' : 'Sign In'}
+            {submitting
+              ? 'Please wait...'
+              : challengeId
+                ? 'Verify & Sign In'
+                : 'Sign In'}
           </button>
         </form>
       </div>
