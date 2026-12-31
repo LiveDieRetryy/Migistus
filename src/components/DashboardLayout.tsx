@@ -157,7 +157,7 @@ const QUICK_ACTIONS = [
     id: "homepage",
     title: "View Site",
     icon: "⌂",
-    href: "/",
+    href: process.env.NEXT_PUBLIC_PUBLIC_APP_URL || "/",
     color: "from-purple-500 to-purple-600",
   },
 ];

@@ -105,21 +105,42 @@ export default function KingdomModeration() {
   const loadReports = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/products/chat/report');
+      const response = await fetch('/api/reports');
       if (response.ok) {
         const data = await response.json();
-        setReports(data.reports || []);
+        const reports = (Array.isArray(data) ? data : data.reports || []).map((report: any) => ({
+          id: Number(report.id),
+          reporterId: Number(report.reporter_id || report.reporterId || 0),
+          reporterName: report.reporter_username || report.reporterName || 'Unknown user',
+          reportedUserId: Number(report.reported_user_id || report.reportedUserId || 0),
+          reportedUserName: report.reported_username || report.reportedUserName || 'Unknown user',
+          messageId: Number(report.reported_content_id || report.messageId || 0),
+          messageContent: report.description || report.messageContent || '',
+          productId: Number(
+            report.reported_content_type === 'product'
+              ? report.reported_content_id
+              : report.productId || 0
+          ),
+          reason: report.reason || 'other',
+          description: report.description,
+          status: report.status || 'pending',
+          createdAt: report.created_at || report.createdAt,
+          reviewedAt: report.reviewed_at || report.reviewedAt,
+          reviewedBy: report.reviewed_by || report.reviewedBy,
+          action: report.action_taken || report.action,
+        }));
+        setReports(reports);
         
         // Calculate stats
-        const pending = data.reports.filter((r: ChatReport) => r.status === 'pending').length;
+        const pending = reports.filter((report: ChatReport) => report.status === 'pending').length;
         const today = new Date().toDateString();
-        const resolvedToday = data.reports.filter((r: ChatReport) => 
-          r.status === 'resolved' && r.reviewedAt && new Date(r.reviewedAt).toDateString() === today
+        const resolvedToday = reports.filter((report: ChatReport) =>
+          report.status === 'resolved' && report.reviewedAt && new Date(report.reviewedAt).toDateString() === today
         ).length;
         
         setStats(prev => ({
           ...prev,
-          totalReports: data.reports.length,
+          totalReports: reports.length,
           pendingReports: pending,
           resolvedToday
         }));

@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
-import { getSessionToken, getSession } from '@/lib/session';
+import { requireAdmin } from '@/lib/session';
 
 interface ChatReport {
   id: number;
@@ -20,40 +20,11 @@ interface ChatReport {
   action?: string;
 }
 
-const getUserFromSession = async (req: NextApiRequest): Promise<{ userId: number; isAdmin: boolean } | null> => {
-  try {
-    const sessionToken = getSessionToken(req);
-    if (!sessionToken) return null;
-    
-    const session = await getSession(sessionToken);
-    if (!session) return null;
-    
-    // Check if user is admin
-    const user = await db.getUserById(session.userId);
-    const isAdmin = user?.role === 'admin' || user?.role === 'staff';
-    
-    return {
-      userId: session.userId,
-      isAdmin
-    };
-  } catch (error) {
-    console.error('Error reading session:', error);
-    return null;
-  }
-};
-
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === 'POST') {
     try {
-      const user = await getUserFromSession(req);
-
-      if (!user) {
-        return res.status(401).json({ error: 'Authentication required' });
-      }
-
-      if (!user.isAdmin) {
-        return res.status(403).json({ error: 'Admin access required' });
-      }
+      const session = await requireAdmin(req, res);
+      if (!session) return;
 
       const { reportId, action, actionNote } = req.body;
 
@@ -68,7 +39,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       // Update report in database
       const report = await db.updateReport(reportId, {
         status: action === 'resolve' ? 'resolved' : 'dismissed',
-        reviewedBy: user.userId,
+        reviewedBy: session.userId,
         actionTaken: actionNote || action
       });
 
@@ -81,7 +52,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         type: 'report_action',
         action,
         reportId,
-        moderatorId: user.userId,
+        moderatorId: session.userId,
         reportedUserId: report.reported_user_id
       });
 

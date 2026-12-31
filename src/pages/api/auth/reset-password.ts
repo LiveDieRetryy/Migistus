@@ -70,7 +70,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Send reset email
     try {
       const resetAccountType = accountType === 'admin' || user.tier === 'Admin' ? 'admin' : '';
-      const resetUrl = assertSafePublicUrl(`/reset-password?token=${encodeURIComponent(resetToken)}${resetAccountType ? '&accountType=admin' : ''}`);
+      const resetPath = `/reset-password?token=${encodeURIComponent(resetToken)}${resetAccountType ? '&accountType=admin' : ''}`;
+      const resetBaseUrl = resetAccountType && process.env.KINGDOM_APP_URL
+        ? process.env.KINGDOM_APP_URL
+        : APP_URL;
+      const resetUrl = assertSafePublicUrl(new URL(resetPath, resetBaseUrl).toString());
       const template = emailTemplates.passwordReset(user.username, resetUrl, 60);
       
       await sendEmail({
