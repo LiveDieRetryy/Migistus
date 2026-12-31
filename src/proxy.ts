@@ -14,7 +14,17 @@ function clientIp(request: NextRequest) {
     || 'unknown';
 }
 
-export function proxy(request: NextRequest) {
+function isBetaExemptPath(pathname: string): boolean {
+  return pathname.startsWith('/api/')
+    || pathname === '/beta-access'
+    || pathname.startsWith('/kingdom')
+    || pathname === '/moderation'
+    || pathname === '/admin-login'
+    || pathname === '/admin-forgot-password'
+    || pathname === '/admin-dashboard';
+}
+
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (
     pathname.startsWith('/_next/')
@@ -50,6 +60,35 @@ export function proxy(request: NextRequest) {
         'X-RateLimit-Limit': String(limit),
       },
     });
+  }
+
+  if (process.env.NODE_ENV === 'production' && !isBetaExemptPath(pathname)) {
+    try {
+      const statusResponse = await fetch(
+        new URL('/api/auth/beta-status', request.url),
+        {
+          headers: {
+            cookie: request.headers.get('cookie') || '',
+            'user-agent': request.headers.get('user-agent') || '',
+            'x-forwarded-for': request.headers.get('x-forwarded-for') || '',
+          },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(5000),
+        }
+      );
+
+      if (!statusResponse.ok) {
+        return NextResponse.redirect(new URL('/beta-access', request.url));
+      }
+
+      const status = await statusResponse.json();
+      if (status.betaModeEnabled && !status.authorized) {
+        return NextResponse.redirect(new URL('/beta-access', request.url));
+      }
+    } catch (error) {
+      console.error('Beta access boundary check failed:', error);
+      return NextResponse.redirect(new URL('/beta-access', request.url));
+    }
   }
 
   return NextResponse.next();
