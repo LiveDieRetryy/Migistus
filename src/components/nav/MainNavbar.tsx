@@ -85,10 +85,9 @@ export default function MainNavbar() {
     }
 
     try {
-      const response = await fetch('/data/users.json');
+      const response = await fetch(`/api/users/check-username?username=${encodeURIComponent(username)}`);
       const data = await response.json();
-      const users = data.users || [];
-      const exists = users.some((u: any) => u.username.toLowerCase() === username.toLowerCase());
+      const exists = data.available === false;
       
       setValidationErrors(prev => ({ 
         ...prev, 
@@ -113,10 +112,9 @@ export default function MainNavbar() {
     }
 
     try {
-      const response = await fetch('/data/users.json');
+      const response = await fetch(`/api/users/check-email?email=${encodeURIComponent(email)}`);
       const data = await response.json();
-      const users = data.users || [];
-      const exists = users.some((u: any) => u.email.toLowerCase() === email.toLowerCase());
+      const exists = data.available === false;
       
       setValidationErrors(prev => ({ 
         ...prev, 
@@ -457,15 +455,12 @@ export default function MainNavbar() {
 
       // Check for duplicate username
       try {
-        const usersResponse = await fetch('/data/users.json');
-        const data = await usersResponse.json();
-        const users = data.users || [];
-        
-        const usernameExists = users.some((user: any) => 
-          user.username.toLowerCase() === username.toLowerCase()
+        const availabilityResponse = await fetch(
+          `/api/users/check-username?username=${encodeURIComponent(username)}`
         );
-        
-        if (usernameExists) {
+        const availability = await availabilityResponse.json();
+
+        if (availability.available === false) {
           setLoginForm(prev => ({ 
             ...prev, 
             error: 'This username is already taken. Please choose another one.',
@@ -475,11 +470,12 @@ export default function MainNavbar() {
         }
 
         // Check for duplicate email
-        const emailExists = users.some((user: any) => 
-          user.email.toLowerCase() === email.toLowerCase()
+        const emailResponse = await fetch(
+          `/api/users/check-email?email=${encodeURIComponent(email)}`
         );
+        const emailAvailability = await emailResponse.json();
         
-        if (emailExists) {
+        if (emailAvailability.available === false) {
           setLoginForm(prev => ({ 
             ...prev, 
             error: 'An account with this email already exists. Please sign in or use a different email.',

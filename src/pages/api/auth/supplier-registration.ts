@@ -5,6 +5,7 @@ import { getClientIp, isRateLimited } from '@/lib/rateLimit';
 import { emitNotification } from '@/utils/socketEmitter';
 import { emailTemplates, sendEmail } from '@/lib/email';
 import { randomInt } from 'crypto';
+import { validateNewPassword } from '@/lib/passwords';
 
 function generateVerificationCode() {
   return randomInt(100000, 1000000).toString();
@@ -83,8 +84,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           !productExamples || !termsAccepted) {
         return res.status(400).json({ error: 'All required fields must be filled' });
       }
-      if (typeof password !== 'string' || password.length < 8) {
-        return res.status(400).json({ error: 'Password must be at least 8 characters' });
+      const passwordError = validateNewPassword(password);
+      if (passwordError) {
+        return res.status(400).json({ error: passwordError });
       }
       if (password !== confirmPassword) {
         return res.status(400).json({ error: 'Passwords do not match' });

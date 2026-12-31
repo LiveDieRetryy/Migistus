@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { createSession, setSessionCookie } from "@/lib/session";
 import { getClientIp, isRateLimited } from "@/lib/rateLimit";
+import { BCRYPT_COST, needsPasswordRehash } from "@/lib/passwords";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -20,9 +21,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(429).json({ error: 'Too many login attempts. Try again later.' });
   }
   
-  // Security: reject passwords that are too short
-  if (password.length < 3) {
-    console.log("❌ Password too short (< 3 characters)");
+  if (typeof password !== 'string' || password.length < 1 || password.length > 128) {
     return res.status(401).json({ error: "Invalid credentials" });
   }
 
@@ -39,6 +38,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Check if user is banned
     if (user.banned) {
       return res.status(403).json({ error: "Account has been suspended" });
+    }
+    if (user.password_reset_required === true) {
+      return res.status(403).json({
+        error: 'A security update requires you to reset your password before signing in.',
+        code: 'PASSWORD_RESET_REQUIRED',
+        email: user.email,
+      });
     }
 
     // Check if email is verified
@@ -69,6 +75,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!valid) {
       console.log("❌ Invalid password for user:", user.username);
       return res.status(401).json({ error: "Invalid credentials" });
+    }
+    if (needsPasswordRehash(passwordHash)) {
+      await db.updateUser(user.id, {
+        passwordHash: await bcrypt.hash(password, BCRYPT_COST),
+      });
     }
 
     console.log("✅ Password validated successfully for user:", user.username);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { canSupplierSubmitProducts, normalizeProductNumbers, validateProductColors } from '../src/lib/products';
+import { validateNewPassword } from '../src/lib/passwords';
 
 test('Postgres decimal strings are normalized for client numeric formatting', () => {
   const product = normalizeProductNumbers({
@@ -53,4 +54,11 @@ test('supplier product access requires approval and current terms acceptance', (
     terms_version: '2026-01-01',
     terms_accepted_at: new Date(),
   }), false);
+});
+
+test('new passwords require practical length and character variety', () => {
+  assert.equal(validateNewPassword('Guild2026x'), null);
+  assert.match(validateNewPassword('short1A') || '', /at least 10/i);
+  assert.match(validateNewPassword('alllettersarelong') || '', /two character types/i);
+  assert.match(validateNewPassword('password12') || '', /predictable/i);
 });

@@ -59,6 +59,10 @@ export default function LoginPage() {
         router.push(`/verify-email-reminder?email=${encodeURIComponent(email)}&username=${encodeURIComponent(username || '')}`);
         return;
       }
+      if (err.response?.data?.code === 'PASSWORD_RESET_REQUIRED') {
+        router.push(`/supplier-forgot-password?email=${encodeURIComponent(form.email)}`);
+        return;
+      }
       setError(err.message || "Login failed");
     } finally {
       setLoading(false);

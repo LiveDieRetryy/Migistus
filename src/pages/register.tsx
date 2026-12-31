@@ -437,8 +437,10 @@ export default function RegisterPage() {  const [form, setForm] = useState({
                     type={showPassword ? "text" : "password"}
                     value={form.password}
                     onChange={handleChange}
+                    minLength={10}
+                    maxLength={128}
                     required
-                    placeholder="At least 8 characters"
+                    placeholder="At least 10 characters"
                     className="w-full px-3 py-2 pr-10 rounded bg-zinc-800 border border-zinc-700 text-white focus:border-yellow-400 focus:outline-none"
                   />
                   <button
@@ -490,6 +492,8 @@ export default function RegisterPage() {  const [form, setForm] = useState({
                     type={showPassword ? "text" : "password"}
                     value={form.confirmPassword}
                     onChange={handleChange}
+                    minLength={10}
+                    maxLength={128}
                     required
                     placeholder="Confirm your password"
                     className="w-full px-3 py-2 rounded bg-zinc-800 border border-zinc-700 text-white focus:border-yellow-400 focus:outline-none"

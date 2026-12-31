@@ -1292,8 +1292,8 @@ function UserManagementModal({
   const handlePasswordReset = async () => {
     setPasswordResetStatus("");
     
-    if (!newPassword || newPassword.length < 8) {
-      setPasswordResetStatus("Password must be at least 8 characters.");
+    if (!newPassword || newPassword.length < 10) {
+      setPasswordResetStatus("Password must be at least 10 characters.");
       return;
     }
 

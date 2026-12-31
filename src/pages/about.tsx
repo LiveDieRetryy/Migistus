@@ -81,7 +81,7 @@ export default function AboutPage() {
             <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl animate-pulse delay-1000" />
           </div>
           
-          <div className="relative max-w-7xl mx-auto px-6 py-32">
+          <div className={`relative max-w-7xl mx-auto px-6 py-32 transition-all duration-1000 ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
             <div className="text-center">
               <div className="flex justify-center mb-8">
                 <div className="p-4 bg-gradient-to-br from-yellow-500/20 to-yellow-600/10 rounded-2xl backdrop-blur-sm border border-yellow-500/30">
@@ -100,9 +100,9 @@ export default function AboutPage() {
               </p>
               
               <p className="text-xl text-zinc-300 max-w-4xl mx-auto leading-relaxed mb-12">
-                Alone, you are just a buyer. Together, you are a guild. MIGISTUS lets members vote for
-                the products that launch and join group buys, so growing community demand can unlock
-                lower supplier prices.
+                MIGISTUS was built on a simple belief: when people unite around shared goals, they unlock
+                unprecedented purchasing power. We're transforming the marketplace by giving communities the tools
+                to negotiate, collaborate, and access premium products at prices previously reserved for bulk buyers.
               </p>
 
               {/* Core Values */}

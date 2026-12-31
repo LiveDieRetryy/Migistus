@@ -1,5 +1,4 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import bcrypt from "bcryptjs";
 import { createSession, setSessionCookie } from "@/lib/session";
 import { sendEmail, emailTemplates } from "@/lib/email";
 import { db } from "@/lib/db";
@@ -9,6 +8,7 @@ import formidable from 'formidable';
 import fs from 'fs';
 import path from 'path';
 import { randomInt } from 'crypto';
+import { validateNewPassword } from '@/lib/passwords';
 
 function generateVerificationToken(): string {
   return randomInt(100000, 1000000).toString();
@@ -122,8 +122,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   // Validate password strength
-  if (password.length < 8) {
-    return res.status(400).json({ error: "Password must be at least 8 characters long" });
+  const passwordError = validateNewPassword(password);
+  if (passwordError) {
+    return res.status(400).json({ error: passwordError });
   }
 
   // Validate age (must be 13 or older)
@@ -145,10 +146,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: "Username already taken" });
   }
 
-  // Hash password for development file storage only
-  // Production database hashing is handled in db.createUser
-  const hash = await bcrypt.hash(password, 10);
-  
   // Process avatar file if uploaded
   let avatarPath = null;
   if (avatarFile) {

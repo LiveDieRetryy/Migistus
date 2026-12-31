@@ -24,7 +24,7 @@ const isProduction = () => {
 };
 
 // File-based storage for development
-const SESSIONS_FILE = path.join(process.cwd(), 'public', 'data', 'sessions.json');
+const SESSIONS_FILE = path.join(process.cwd(), '.cache', 'sessions.json');
 
 /**
  * Database functions (lazy-loaded to avoid circular dependencies)

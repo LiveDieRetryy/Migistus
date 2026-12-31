@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { createSession, setSessionCookie } from "@/lib/session";
 import { sanitizeAdminUser } from "@/lib/userSanitizer";
 import { getClientIp, isRateLimited } from "@/lib/rateLimit";
+import { BCRYPT_COST, needsPasswordRehash } from "@/lib/passwords";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -12,6 +13,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   
   const { username, password } = req.body;
+  if (typeof password !== 'string' || password.length > 128) {
+    return res.status(401).json({ error: "Invalid credentials" });
+  }
 
   if (!username || !password) {
     return res.status(400).json({ error: "Username and password are required" });
@@ -33,6 +37,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       !(await bcrypt.compare(password, passwordHash))
     ) {
       return res.status(401).json({ error: "Invalid admin credentials" });
+    }
+    if (adminUser.password_reset_required === true) {
+      return res.status(403).json({
+        error: 'A security update requires you to reset your password before signing in.',
+        code: 'PASSWORD_RESET_REQUIRED',
+      });
+    }
+    if (needsPasswordRehash(passwordHash)) {
+      await db.updateUser(adminUser.id, {
+        passwordHash: await bcrypt.hash(password, BCRYPT_COST),
+      });
     }
 
     const sessionToken = await createSession(

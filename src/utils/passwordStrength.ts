@@ -24,10 +24,10 @@ export function calculatePasswordStrength(password: string): PasswordStrength {
   const feedback: string[] = [];
 
   // Length check
-  if (password.length >= 8) score++;
-  else feedback.push('At least 8 characters');
+  if (password.length >= 10) score++;
+  else feedback.push('At least 10 characters');
 
-  if (password.length >= 12) score++;
+  if (password.length >= 14) score++;
 
   // Character variety
   if (/[a-z]/.test(password)) score++;

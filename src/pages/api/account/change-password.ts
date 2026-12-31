@@ -1,7 +1,8 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import bcrypt from 'bcryptjs';
-import { requireAuth } from '@/lib/session';
+import { clearSessionCookie, requireAuth } from '@/lib/session';
 import { db } from '@/lib/db';
+import { BCRYPT_COST, validateNewPassword } from '@/lib/passwords';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -25,10 +26,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   }
 
-  if (newPassword.length < 8) {
+  const passwordError = validateNewPassword(newPassword);
+  if (passwordError) {
     return res.status(400).json({ 
       success: false,
-      error: 'New password must be at least 8 characters long' 
+      error: passwordError
     });
   }
 
@@ -52,16 +54,29 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     // Hash new password
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_COST);
 
     // Update user password
-    await db.updateUser(session.userId, { passwordHash: hashedPassword });
+    await db.updateUser(session.userId, {
+      passwordHash: hashedPassword,
+      passwordResetRequired: false,
+    });
+    await db.deleteUserSessions(session.userId);
+    clearSessionCookie(res);
+    await db.queueEmail({
+      recipientEmail: user.email,
+      recipientName: user.username,
+      subject: 'Your MIGISTUS password was changed',
+      textContent: 'Your MIGISTUS password was changed successfully. All existing sessions were signed out. If this was not you, reset your password immediately and contact support.',
+      htmlContent: '<p>Your MIGISTUS password was changed successfully.</p><p>All existing sessions were signed out. If this was not you, reset your password immediately and contact support.</p>',
+      priority: 'high',
+    });
 
     console.log(`✅ Password changed successfully for user ${session.userId}`);
 
     return res.status(200).json({ 
       success: true,
-      message: 'Password changed successfully' 
+      message: 'Password changed successfully. Please sign in again.'
     });
 
   } catch (error) {

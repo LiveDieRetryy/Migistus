@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { db } from '@/lib/db';
 import { createSession, setSessionCookie } from '@/lib/session';
 import { getClientIp, isRateLimited } from '@/lib/rateLimit';
+import { BCRYPT_COST, needsPasswordRehash } from '@/lib/passwords';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === 'POST') {
@@ -11,6 +12,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       if (!email || !password) {
         return res.status(400).json({ error: 'Email and password are required' });
+      }
+      if (typeof password !== 'string' || password.length > 128) {
+        return res.status(401).json({ error: 'Invalid email or password' });
       }
 
       const rateKey = `supplier:${getClientIp(req)}:${email.toLowerCase()}`;
@@ -28,6 +32,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         !(await bcrypt.compare(password, passwordHash))
       ) {
         return res.status(401).json({ error: 'Invalid email or password' });
+      }
+      if (user.password_reset_required === true) {
+        return res.status(403).json({
+          error: 'A security update requires you to reset your password before signing in.',
+          code: 'PASSWORD_RESET_REQUIRED',
+        });
+      }
+      if (passwordHash && needsPasswordRehash(passwordHash)) {
+        await db.updateUser(user.id, {
+          passwordHash: await bcrypt.hash(password, BCRYPT_COST),
+        });
       }
       if (user.email_verified === false) {
         return res.status(403).json({

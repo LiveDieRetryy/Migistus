@@ -104,18 +104,14 @@ export default function SupplierSocialDashboard() {
   const loadDashboardData = async (supplierId: string, supplierName: string) => {
     try {
       // Load real data from the system
-      const [productsRes, pledgesRes, votingRes, usersRes] = await Promise.all([
+      const [productsRes, votingRes] = await Promise.all([
         fetch('/data/products.json'),
-        fetch('/data/pledges.json'),
-        fetch('/data/voting.json'),
-        fetch('/data/users.json')
+        fetch('/data/voting.json')
       ]);
 
-      const [productsData, pledgesData, votingData, usersData] = await Promise.all([
+      const [productsData, votingData] = await Promise.all([
         productsRes.json(),
-        pledgesRes.json(),
-        votingRes.json(),
-        usersRes.json()
+        votingRes.json()
       ]);
 
       // Filter products by this supplier
@@ -143,21 +139,6 @@ export default function SupplierSocialDashboard() {
 
       // Generate recent activity based on real data
       const recentActivity: RecentActivity[] = [];      // Add pledge activities
-      if (Array.isArray(pledgesData)) {
-        pledgesData.forEach((pledge: any) => {
-          const relatedProduct = supplierProducts.find((p: any) => p.id === pledge.productId);
-          if (relatedProduct) {
-            recentActivity.push({
-              id: `pledge-${pledge.id}`,
-              type: 'pledge',
-              user: pledge.userName || pledge.user || 'Anonymous',
-              timestamp: new Date(pledge.timestamp || pledge.createdAt || Date.now() - 86400000), // Default to 1 day ago if no timestamp
-              productName: relatedProduct.name
-            });
-          }
-        });
-      }
-
       // Add voting activities
       if (votingData && votingData.polls && Array.isArray(votingData.polls)) {
         votingData.polls.forEach((poll: any) => {

@@ -1,4 +1,5 @@
 import { NextApiRequest, NextApiResponse } from 'next';
+import { db } from '@/lib/db';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -21,9 +22,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
+    const existing = await db.getUserByUsername(username);
     return res.status(200).json({
-      available: true,
-      suggestions: []
+      available: !existing,
+      suggestions: existing
+        ? [`${username}${Math.floor(Math.random() * 900 + 100)}`]
+        : []
     });
   } catch (error: any) {
     console.error('Error checking username:', error);

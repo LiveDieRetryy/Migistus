@@ -3,6 +3,7 @@
 
 import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from "@/lib/db";
+import { sql } from "@vercel/postgres";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -11,6 +12,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const votes = await db.getVotes();
     const users = await db.getAllUsers();
     const products = await db.getProducts();
+    const pledgeCount = await sql`SELECT COUNT(*)::int AS count FROM pledges`;
 
     const pendingRefunds = allRefunds.filter((r: any) => r.status === "pending").length;
 
@@ -18,7 +20,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       userCount: users.length,
       votesCast: votes.length,
       pendingRefunds,
-      totalProducts: products.length
+      totalProducts: products.length,
+      totalPledges: Number(pledgeCount.rows[0]?.count || 0)
     });
   } catch (err) {
     console.error("Stats API error:", err);

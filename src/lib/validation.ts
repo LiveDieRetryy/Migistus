@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MIN_PASSWORD_LENGTH } from '@/lib/passwords';
 
 /**
  * Zod validation schemas for common forms
@@ -8,13 +9,13 @@ import { z } from 'zod';
 // Authentication schemas
 export const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
-  password: z.string().min(3, 'Password required'),
+  password: z.string().min(1, 'Password required').max(128, 'Password is too long'),
 });
 
 export const registerSchema = z.object({
   username: z.string().min(3, 'Username must be at least 3 characters').max(20, 'Username must be under 20 characters'),
   email: z.string().email('Invalid email address'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
+  password: z.string().min(MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`),
   firstName: z.string().min(1, 'First name required'),
   lastName: z.string().min(1, 'Last name required'),
   dateOfBirth: z.string().refine((date) => !isNaN(Date.parse(date)), 'Invalid date'),
@@ -28,7 +29,7 @@ export const passwordResetSchema = z.object({
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password required'),
-  newPassword: z.string().min(8, 'New password must be at least 8 characters'),
+  newPassword: z.string().min(MIN_PASSWORD_LENGTH, `New password must be at least ${MIN_PASSWORD_LENGTH} characters`),
   confirmPassword: z.string(),
 }).refine((data) => data.newPassword === data.confirmPassword, {
   message: 'Passwords do not match',

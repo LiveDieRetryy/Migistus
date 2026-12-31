@@ -219,8 +219,8 @@ export default function AccountSettingsPage() {
         if (settings.newPassword !== settings.confirmPassword) {
           validationErrors.confirmPassword = 'Passwords do not match';
         }
-        if (settings.newPassword.length < 8) {
-          validationErrors.newPassword = 'Password must be at least 8 characters';
+        if (settings.newPassword.length < 10) {
+          validationErrors.newPassword = 'Password must be at least 10 characters';
         }
 
         if (Object.keys(validationErrors).length === 0) {

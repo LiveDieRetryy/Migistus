@@ -7,6 +7,7 @@
     "dev": "node server.js",
     "dev:next": "next dev",
     "build": "next build",
+    "prebuild": "node scripts/check-public-data.js",
     "test": "tsx --test tests/**/*.test.ts",
     "test:integration": "tsx --test tests/integration/**/*.integration.ts",
     "start": "node scripts/start-production.js",

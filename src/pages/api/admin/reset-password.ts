@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from 'next';
 import bcrypt from 'bcryptjs';
 import { requireAdmin } from '@/lib/session';
 import { db } from '@/lib/db';
+import { BCRYPT_COST, validateNewPassword } from '@/lib/passwords';
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -20,8 +21,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     return res.status(400).json({ error: 'User ID and new password are required' });
   }
 
-  if (newPassword.length < 8) {
-    return res.status(400).json({ error: 'Password must be at least 8 characters' });
+  const passwordError = validateNewPassword(newPassword);
+  if (passwordError) {
+    return res.status(400).json({ error: passwordError });
   }
 
   try {
@@ -32,10 +34,22 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     }
 
     // Hash the new password
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_COST);
 
     // Update the user's password
-    await db.updateUser(userId, { passwordHash: hashedPassword });
+    await db.updateUser(userId, {
+      passwordHash: hashedPassword,
+      passwordResetRequired: false,
+    });
+    await db.deleteUserSessions(Number(userId));
+    await db.queueEmail({
+      recipientEmail: user.email,
+      recipientName: user.username,
+      subject: 'MIGISTUS password reset by staff',
+      textContent: 'MIGISTUS staff reset your password. All existing sessions were signed out. Contact support immediately if you did not request this action.',
+      htmlContent: '<p>MIGISTUS staff reset your password.</p><p>All existing sessions were signed out. Contact support immediately if you did not request this action.</p>',
+      priority: 'high',
+    });
 
     console.log(`✅ Admin reset password for user ${userId} (${user.username})`);
 

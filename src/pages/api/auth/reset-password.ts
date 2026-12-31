@@ -3,6 +3,8 @@ import bcrypt from "bcryptjs";
 import { sendEmail, emailTemplates } from "@/lib/email";
 import { db } from "@/lib/db";
 import { generateResetToken, hashResetToken } from "@/lib/security";
+import { BCRYPT_COST, validateNewPassword } from "@/lib/passwords";
+import { getClientIp, isRateLimited } from "@/lib/rateLimit";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -11,6 +13,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   
   const { email, token, newPassword } = req.body;
+  const resetRateKey = `password-reset:${getClientIp(req)}:${String(email || token).toLowerCase()}`;
+  if (isRateLimited(resetRateKey, email ? 3 : 10, 15 * 60 * 1000)) {
+    return res.status(429).json({ error: "Too many password reset attempts. Please try again later." });
+  }
   
   // Handle two different flows:
   // 1. Request reset (only email provided)
@@ -63,8 +69,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   
   if (token && newPassword) {
-    if (typeof newPassword !== 'string' || newPassword.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    const passwordError = validateNewPassword(newPassword);
+    if (passwordError) {
+      return res.status(400).json({ error: passwordError });
     }
 
     // Complete reset flow - verify token and update password
@@ -82,8 +89,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(404).json({ error: "User not found" });
     }
     
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-    await db.updateUser(user.id, { passwordHash: hashedPassword });
+    const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_COST);
+    await db.updateUser(user.id, {
+      passwordHash: hashedPassword,
+      passwordResetRequired: false,
+    });
+    await db.deleteUserSessions(user.id);
+    await db.queueEmail({
+      recipientEmail: user.email,
+      recipientName: user.username,
+      subject: 'Your MIGISTUS password was reset',
+      textContent: 'Your MIGISTUS password was reset successfully. All existing sessions were signed out. If this was not you, contact support immediately.',
+      htmlContent: '<p>Your MIGISTUS password was reset successfully.</p><p>All existing sessions were signed out. If this was not you, contact support immediately.</p>',
+      priority: 'high',
+    });
     
     // Mark token as used
     await db.markPasswordResetTokenUsed(tokenHash);

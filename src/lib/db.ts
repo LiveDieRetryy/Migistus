@@ -1,6 +1,7 @@
 import { createClient, sql } from '@vercel/postgres';
 import bcrypt from 'bcryptjs';
 import { RefundValidationError, validateRefundAmount } from '@/lib/refunds';
+import { BCRYPT_COST } from '@/lib/passwords';
 
 // Database helper functions for production
 export const db = {
@@ -69,7 +70,7 @@ export const db = {
     agreeToMarketing?: boolean;
     avatar?: string | null;
   }) {
-    const passwordHash = await bcrypt.hash(data.password, 10);
+    const passwordHash = await bcrypt.hash(data.password, BCRYPT_COST);
     
     const result = await sql`
       INSERT INTO users (
@@ -107,6 +108,7 @@ export const db = {
     if (data.mutedUntil !== undefined) updateFields.muted_until = data.mutedUntil;
     if (data.isActive !== undefined) updateFields.is_active = data.isActive;
     if (data.emailVerified !== undefined) updateFields.email_verified = data.emailVerified;
+    if (data.passwordResetRequired !== undefined) updateFields.password_reset_required = data.passwordResetRequired;
     if (data.wallet !== undefined) updateFields.wallet = data.wallet;
     if (data.guildCoins !== undefined) updateFields.guild_coins = data.guildCoins;
     if (data.stripeCustomerId !== undefined) updateFields.stripe_customer_id = data.stripeCustomerId;
@@ -138,6 +140,7 @@ export const db = {
         muted_until = COALESCE(${updateFields.muted_until || null}, muted_until),
         is_active = COALESCE(${updateFields.is_active !== undefined ? updateFields.is_active : null}, is_active),
         email_verified = COALESCE(${updateFields.email_verified !== undefined ? updateFields.email_verified : null}, email_verified),
+        password_reset_required = COALESCE(${updateFields.password_reset_required !== undefined ? updateFields.password_reset_required : null}, password_reset_required),
         wallet = COALESCE(${updateFields.wallet !== undefined ? updateFields.wallet : null}, wallet),
         guild_coins = COALESCE(${updateFields.guild_coins !== undefined ? updateFields.guild_coins : null}, guild_coins),
         stripe_customer_id = COALESCE(${updateFields.stripe_customer_id !== undefined ? updateFields.stripe_customer_id : null}, stripe_customer_id),
@@ -209,6 +212,14 @@ export const db = {
 
   async deleteSession(sessionId: string) {
     await sql`DELETE FROM sessions WHERE session_id = ${sessionId}`;
+  },
+
+  async deleteUserSessions(userId: number) {
+    const result = await sql`
+      DELETE FROM sessions WHERE user_id = ${userId}
+      RETURNING session_id
+    `;
+    return result.rows.length;
   },
 
   async updateSessionTier(sessionId: string, tier: string) {

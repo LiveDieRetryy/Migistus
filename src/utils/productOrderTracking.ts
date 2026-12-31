@@ -14,30 +14,21 @@ export interface ProductOrder {
   status: 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
 }
 
-const ORDERS_FILE = '/data/product-orders.json';
+const ORDERS_FILE = '/api/product-orders';
 
 /**
  * Check if a user has already ordered a specific product
  */
 export async function hasUserOrdered(productId: number, userId: number): Promise<boolean> {
   try {
-    const response = await fetch(ORDERS_FILE);
+    const response = await fetch(`${ORDERS_FILE}?productId=${productId}&userId=${userId}`);
     if (!response.ok) {
       console.error('Failed to fetch orders');
       return false;
     }
     
-    const orders: ProductOrder[] = await response.json();
-    
-    // Check if user has an active order for this product
-    const existingOrder = orders.find(
-      order => 
-        order.productId === productId && 
-        order.userId === userId &&
-        order.status !== 'cancelled'
-    );
-    
-    return !!existingOrder;
+    const data = await response.json();
+    return Boolean(data.order && data.order.status !== 'cancelled');
   } catch (error) {
     console.error('Error checking user order status:', error);
     return false;
@@ -49,21 +40,13 @@ export async function hasUserOrdered(productId: number, userId: number): Promise
  */
 export async function getUserOrder(productId: number, userId: number): Promise<ProductOrder | null> {
   try {
-    const response = await fetch(ORDERS_FILE);
+    const response = await fetch(`${ORDERS_FILE}?productId=${productId}&userId=${userId}`);
     if (!response.ok) {
       return null;
     }
     
-    const orders: ProductOrder[] = await response.json();
-    
-    const order = orders.find(
-      order => 
-        order.productId === productId && 
-        order.userId === userId &&
-        order.status !== 'cancelled'
-    );
-    
-    return order || null;
+    const data = await response.json();
+    return data.order && data.order.status !== 'cancelled' ? data.order : null;
   } catch (error) {
     console.error('Error fetching user order:', error);
     return null;
@@ -75,13 +58,13 @@ export async function getUserOrder(productId: number, userId: number): Promise<P
  */
 export async function getProductOrders(productId: number): Promise<ProductOrder[]> {
   try {
-    const response = await fetch(ORDERS_FILE);
+    const response = await fetch(`${ORDERS_FILE}?productId=${productId}`);
     if (!response.ok) {
       return [];
     }
     
-    const orders: ProductOrder[] = await response.json();
-    return orders.filter(order => order.productId === productId);
+    const data = await response.json();
+    return data.orders || [];
   } catch (error) {
     console.error('Error fetching product orders:', error);
     return [];

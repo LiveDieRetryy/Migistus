@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
+import HomeSeo from "@/components/HomeSeo";
 import MainNavbar from "@/components/nav/MainNavbar";
 import Link from "next/link";
 import Image from "next/image";
 import { Crown, Users, Star, Zap, Globe, Heart, Award, TrendingUp, Target, Rocket, Sparkles, CheckCircle2, ArrowRight, ShoppingCart, Vote, Package, Shield, ChevronDown } from "lucide-react";
-import HomeSeo from "@/components/HomeSeo";
 
 export default function HomePage() {
+  const [isVisible, setIsVisible] = useState(false);
   const [liveStats, setLiveStats] = useState({
     totalMembers: 0,
     totalProducts: 0,
@@ -14,6 +15,7 @@ export default function HomePage() {
   });
 
   useEffect(() => {
+    setIsVisible(true);
     loadLiveStats();
     
     // Update stats every 30 seconds
@@ -105,11 +107,11 @@ export default function HomePage() {
               const radius = 30 + (i % 3) * 10;
               const x = 50 + Math.cos(angle) * radius;
               const y = 50 + Math.sin(angle) * radius;
-              const r = ((i * 37) % 17) / 10 + 0.2;
-              const dur = (((i * 19) % 25) / 10 + 1.2).toFixed(2);
-              const moveDur = (((i * 23) % 150) / 10 + 10).toFixed(2);
-              const moveX = (((i * 11) % 60) / 10 - 3).toFixed(2);
-              const moveY = (((i * 29) % 60) / 10 - 3).toFixed(2);
+              const r = Math.random() * 1.7 + 0.2;
+              const dur = (Math.random() * 2.5 + 1.2).toFixed(2);
+              const moveDur = (Math.random() * 15 + 10).toFixed(2);
+              const moveX = (Math.random() * 6 - 3).toFixed(2);
+              const moveY = (Math.random() * 6 - 3).toFixed(2);
               return (
                 <g key={i}>
                   <circle
@@ -156,7 +158,7 @@ export default function HomePage() {
                       values="0.85;0.15;0.85;0.15;0.85"
                       dur={`${dur}s`}
                       repeatCount="indefinite"
-                      begin={`${((i * 7) % 20) / 10}s`}
+                      begin={`${Math.random().toFixed(2)}s`}
                     />
                   </circle>
                 </g>
@@ -180,16 +182,16 @@ export default function HomePage() {
                 key={i}
                 className="absolute w-2 h-2 bg-yellow-400/30 rounded-full animate-float-particle"
                 style={{
-                  left: `${(i * 47) % 100}%`,
-                  top: `${(i * 31) % 100}%`,
-                  animationDelay: `${(i % 5) * 0.8}s`,
-                  animationDuration: `${10 + (i % 10)}s`,
+                  left: `${Math.random() * 100}%`,
+                  top: `${Math.random() * 100}%`,
+                  animationDelay: `${Math.random() * 5}s`,
+                  animationDuration: `${10 + Math.random() * 10}s`,
                 }}
               />
             ))}
           </div>
           
-          <div className="relative max-w-7xl mx-auto px-6 py-8">
+          <div className={`relative max-w-7xl mx-auto px-6 py-8 transition-all duration-1000 ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
             <div className="text-center">
               <h1 className="text-7xl md:text-8xl lg:text-9xl font-extrabold mb-6">
                 <span className="bg-gradient-to-b from-[#FFF4A3] via-[#F4D03F] to-[#C29D0B] bg-clip-text text-transparent" style={{
@@ -302,49 +304,6 @@ export default function HomePage() {
         </div>
 
 
-        <section className="border-y border-yellow-500/10 bg-black py-24" aria-labelledby="what-is-migistus">
-          <div className="mx-auto max-w-7xl px-6">
-            <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_.95fr]">
-              <div>
-                <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-yellow-500/30 bg-yellow-500/10 px-4 py-2">
-                  <Crown className="h-4 w-4 text-yellow-400" />
-                  <span className="text-sm font-semibold text-yellow-400">Community demand, before inventory</span>
-                </div>
-                <h2 id="what-is-migistus" className="text-4xl font-bold text-white md:text-5xl">
-                  What is <span className="text-yellow-400">MIGISTUS?</span>
-                </h2>
-                <p className="mt-6 text-xl leading-relaxed text-zinc-200">
-                  We offer a unique group buying experience where your voice determines which
-                  products we launch—and community demand helps unlock lower prices.
-                </p>
-                <p className="mt-5 text-lg leading-relaxed text-zinc-400">
-                  Alone, you are just a buyer. Together, you are a guild. Join other members around
-                  products you want, vote for your preferred options, and use collective buying power
-                  to help secure a better price.
-                </p>
-                <Link href="/about" className="mt-8 inline-flex items-center gap-2 font-bold text-yellow-400 hover:text-yellow-300">
-                  Explore the full MIGISTUS story <ArrowRight className="h-4 w-4" />
-                </Link>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                {[
-                  ['1. Discover a product', 'Browse proposed products and see the full story, supplier information, pricing, and options.'],
-                  ['2. Join your guild', 'Vote, choose colors or variants, and pledge participation with other members who want the same item.'],
-                  ['3. Unlock the launch', 'Collective participation can unlock demand-based supplier pricing and move the product toward production.'],
-                  ['4. Buy and follow it through', 'Purchase during the approved community launch and track the product toward fulfillment and delivery.'],
-                ].map(([title, copy]) => (
-                  <div key={title} className="rounded-2xl border border-zinc-700 bg-zinc-900/70 p-6">
-                    <CheckCircle2 className="h-6 w-6 text-yellow-400" />
-                    <h3 className="mt-4 text-lg font-bold text-white">{title}</h3>
-                    <p className="mt-2 text-sm leading-relaxed text-zinc-400">{copy}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
         {/* How It Works Section */}
         <section className="py-24 bg-zinc-900/60">
           <div className="max-w-7xl mx-auto px-6">
@@ -444,28 +403,6 @@ export default function HomePage() {
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="bg-black py-20" aria-labelledby="migistus-faq">
-          <div className="mx-auto max-w-5xl px-6">
-            <div className="mb-10 text-center">
-              <h2 id="migistus-faq" className="text-4xl font-bold text-white">MIGISTUS, explained simply</h2>
-              <p className="mt-3 text-zinc-400">The most common questions about the marketplace.</p>
-            </div>
-            <div className="space-y-4">
-              {[
-                ['How does MIGISTUS help me get a better deal?', 'By joining other members around the same product, your participation becomes collective buying demand. As more people join the guild and pledge interest, suppliers can offer stronger quantity-based pricing tiers.'],
-                ['What do I do after finding a product?', 'Vote for the product, select the color or variant you prefer when available, and follow its progress. As the product advances, you can pledge or participate in the approved community launch.'],
-                ['Do I have to buy when I vote?', 'No. Voting communicates interest and does not by itself create a purchase commitment. Any pledge or checkout step is shown separately before a payment or order is created.'],
-                ['What protects me from an unverified supplier?', 'Suppliers submit business, warehouse, fulfillment, compliance, pricing, warranty, and return information for MIGISTUS review. A supplier and each product must pass the required review gates before launch.'],
-              ].map(([question, answer]) => (
-                <div key={question} className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-                  <h3 className="text-lg font-bold text-yellow-300">{question}</h3>
-                  <p className="mt-2 leading-relaxed text-zinc-300">{answer}</p>
-                </div>
-              ))}
             </div>
           </div>
         </section>

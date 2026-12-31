@@ -154,10 +154,9 @@ export default function CommunityPage() {
         const votingData = await votingResponse.json();
         const totalVotes = votingData.products?.reduce((sum: number, p: any) => sum + (p.votes || 0), 0) || 0;
         
-        // Fetch pledges for more interactions
-        const pledgesResponse = await fetch('/data/pledges.json');
-        const pledgesData = await pledgesResponse.json();
-        const totalPledges = pledgesData.pledges?.length || 0;
+        const statsResponse = await fetch('/api/stats');
+        const platformStats = await statsResponse.json();
+        const totalPledges = Number(platformStats.totalPledges || 0);
         
         // Calculate total interactions (votes + pledges + posts + comments)
         const totalInteractions = totalVotes + totalPledges + posts.length;
@@ -612,7 +611,7 @@ export default function CommunityPage() {
   // Helper function to load suppliers from suppliers.json
   const loadSuppliersFromJson = async (apiMembers: User[]): Promise<User[]> => {
     try {
-      const suppliersResponse = await fetch('/data/suppliers.json');
+      const suppliersResponse = await fetch('/api/suppliers');
       if (suppliersResponse.ok) {
         const suppliersData = await suppliersResponse.json();
         console.log(`📦 Loaded ${suppliersData.length} suppliers from suppliers.json`);

@@ -189,11 +189,11 @@ export default function SupplierRegistrationPage() {
               </Field>
               <Field label="Business email" required>{input('email', 'email', 'contact@company.com')}</Field>
               <Field label="Phone" required>{input('phone', 'tel', '+1 555 0123')}</Field>
-              <Field label="Create password" required hint="At least 8 characters. You will use this after email verification.">
-                <input name="password" type="password" minLength={8} value={form.password} onChange={handleChange} required autoComplete="new-password" className={inputClass} />
+              <Field label="Create password" required hint="At least 10 characters. Use at least two types, such as letters and numbers.">
+                <input name="password" type="password" minLength={10} value={form.password} onChange={handleChange} required autoComplete="new-password" className={inputClass} />
               </Field>
               <Field label="Confirm password" required>
-                <input name="confirmPassword" type="password" minLength={8} value={form.confirmPassword} onChange={handleChange} required autoComplete="new-password" className={inputClass} />
+                <input name="confirmPassword" type="password" minLength={10} value={form.confirmPassword} onChange={handleChange} required autoComplete="new-password" className={inputClass} />
               </Field>
               <Field label="Company website">{input('website', 'url', 'https://company.com')}</Field>
               <Field label="Years in business" required>

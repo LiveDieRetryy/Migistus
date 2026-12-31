@@ -1,4 +1,5 @@
 import { NextApiRequest, NextApiResponse } from 'next';
+import { db } from '@/lib/db';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -21,8 +22,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
+    const existing = await db.getUser(email.toLowerCase());
     return res.status(200).json({
-      available: true
+      available: !existing
     });
   } catch (error: any) {
     console.error('Error checking email:', error);
