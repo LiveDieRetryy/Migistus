@@ -35,6 +35,14 @@ const NAVIGATION_ITEMS = [
     category: "core"
   },
   {
+    id: "support",
+    title: "Support Queue",
+    icon: "🎧",
+    href: "/kingdom/support",
+    description: "Customer and supplier support",
+    category: "core"
+  },
+  {
     id: "payouts",
     title: "Payout Ledger",
     icon: "💳",

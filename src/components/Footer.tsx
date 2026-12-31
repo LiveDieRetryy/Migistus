@@ -181,7 +181,6 @@ export default function Footer() {
                 <div>
                   <p className="text-zinc-400 text-sm">Email Support</p>
                   <a href="mailto:support@migistus.com" className="text-white hover:text-yellow-400 transition-colors">
-                    support@migistus.com
                   </a>
                 </div>
               </div>
@@ -191,7 +190,9 @@ export default function Footer() {
                 <div>
                   <p className="text-zinc-400 text-sm">Phone Support</p>
                   <a href="tel:+1-555-MIGISTUS" className="text-white hover:text-yellow-400 transition-colors">
-                    +1 (555) MIG-ISTUS
+                    <Link href="/contact" className="text-white hover:text-yellow-400 transition-colors">
+                      Contact MIGISTUS Support
+                    </Link>
                   </a>
                 </div>
               </div>

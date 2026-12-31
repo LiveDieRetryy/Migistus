@@ -1104,6 +1104,143 @@ export const db = {
     return result.rows[0];
   },
 
+  async createSupportTicket(data: {
+    ticketNumber: string;
+    userId?: number;
+    requesterName: string;
+    requesterEmail: string;
+    accountType: string;
+    category: string;
+    subject: string;
+    description: string;
+    relatedOrderId?: number;
+    priority?: string;
+  }) {
+    const result = await sql`
+      INSERT INTO support_tickets (
+        ticket_number, user_id, requester_name, requester_email, account_type,
+        category, subject, description, related_order_id, priority
+      ) VALUES (
+        ${data.ticketNumber}, ${data.userId || null}, ${data.requesterName},
+        ${data.requesterEmail}, ${data.accountType}, ${data.category},
+        ${data.subject}, ${data.description}, ${data.relatedOrderId || null},
+        ${data.priority || 'normal'}
+      )
+      RETURNING *
+    `;
+    return result.rows[0];
+  },
+
+  async getSupportTicket(id: number, options?: { includeInternal?: boolean }) {
+    const ticket = await sql`
+      SELECT t.*, au.username AS assigned_name
+      FROM support_tickets t
+      LEFT JOIN users au ON au.id = t.assigned_to
+      WHERE t.id = ${id}
+      LIMIT 1
+    `;
+    if (!ticket.rows[0]) return null;
+    const messages = options?.includeInternal
+      ? await sql`
+          SELECT m.*, u.username
+          FROM support_messages m
+          LEFT JOIN users u ON u.id = m.author_id
+          WHERE m.ticket_id = ${id}
+          ORDER BY m.created_at ASC
+        `
+      : await sql`
+          SELECT m.*, u.username
+          FROM support_messages m
+          LEFT JOIN users u ON u.id = m.author_id
+          WHERE m.ticket_id = ${id}
+            AND m.is_internal = false
+          ORDER BY m.created_at ASC
+        `;
+    return { ...(ticket.rows[0] as Record<string, unknown>), messages: messages.rows } as any;
+  },
+
+  async getUserSupportTickets(userId: number) {
+    const result = await sql`
+      SELECT * FROM support_tickets
+      WHERE user_id = ${userId}
+      ORDER BY created_at DESC
+      LIMIT 100
+    `;
+    return result.rows;
+  },
+
+  async getAdminSupportQueue(filters?: { status?: string; assignedTo?: number }) {
+    let query = `
+      SELECT t.*, u.username AS assigned_name
+      FROM support_tickets t
+      LEFT JOIN users u ON u.id = t.assigned_to
+      WHERE 1=1
+    `;
+    const values: unknown[] = [];
+    if (filters?.status) {
+      values.push(filters.status);
+      query += ` AND t.status = $${values.length}`;
+    }
+    if (filters?.assignedTo) {
+      values.push(filters.assignedTo);
+      query += ` AND t.assigned_to = $${values.length}`;
+    }
+    query += ` ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, t.created_at ASC LIMIT 300`;
+    const result = await sql.query(query, values);
+    return result.rows;
+  },
+
+  async addSupportMessage(data: {
+    ticketId: number;
+    authorId?: number;
+    authorType: string;
+    body: string;
+    isInternal?: boolean;
+  }) {
+    const result = await sql`
+      INSERT INTO support_messages (ticket_id, author_id, author_type, body, is_internal)
+      VALUES (${data.ticketId}, ${data.authorId || null}, ${data.authorType},
+        ${data.body}, ${data.isInternal || false})
+      RETURNING *
+    `;
+    await sql`
+      UPDATE support_tickets
+      SET first_response_at = COALESCE(first_response_at, CASE WHEN ${data.authorType} = 'staff' THEN CURRENT_TIMESTAMP END),
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ${data.ticketId}
+    `;
+    return result.rows[0];
+  },
+
+  async updateSupportTicket(ticketId: number, data: {
+    status?: string;
+    priority?: string;
+    assignedTo?: number | null;
+    actorId?: number;
+  }) {
+    const updates: string[] = [];
+    const values: unknown[] = [];
+    if (data.status) { updates.push(`status = $${updates.length + 1}`); values.push(data.status); }
+    if (data.priority) { updates.push(`priority = $${updates.length + 1}`); values.push(data.priority); }
+    if (data.assignedTo !== undefined) { updates.push(`assigned_to = $${updates.length + 1}`); values.push(data.assignedTo); }
+    if (data.status === 'resolved') updates.push(`resolved_at = CURRENT_TIMESTAMP`);
+    if (data.status === 'closed') updates.push(`closed_at = CURRENT_TIMESTAMP`);
+    updates.push(`updated_at = CURRENT_TIMESTAMP`);
+    values.push(ticketId);
+    const result = await sql.query(
+      `UPDATE support_tickets SET ${updates.join(', ')} WHERE id = $${values.length} RETURNING *`,
+      values
+    );
+    if (result.rows[0]) {
+      await sql`
+        INSERT INTO support_events (ticket_id, actor_id, event_type, details)
+        VALUES (${ticketId}, ${data.actorId || null}, 'ticket_updated',
+          ${JSON.stringify({ status: data.status, priority: data.priority, assignedTo: data.assignedTo })})
+      `;
+    }
+    return result.rows[0] || null;
+  },
+
   async getAdminAuditLogs(limit: number = 100, offset: number = 0) {
     const result = await sql`
       SELECT aal.*, u.username as admin_username, u.email as admin_email

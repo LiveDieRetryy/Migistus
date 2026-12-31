@@ -20,6 +20,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       (SELECT COUNT(*)::int FROM email_queue WHERE status = 'failed') AS failed_emails,
       (SELECT COUNT(*)::int FROM supplier_profiles WHERE is_verified = true AND is_active = false) AS suspended_suppliers,
       (SELECT COUNT(*)::int FROM payouts WHERE status IN ('held', 'failed')) AS payout_exceptions
+      ,(SELECT COUNT(*)::int FROM support_tickets WHERE status IN ('open', 'waiting-on-staff')) AS support_tickets
   `;
   const recent = await sql`
     (
@@ -29,6 +30,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       FROM supplier_applications a
       WHERE a.status IN ('pending', 'revision-requested')
       ORDER BY a.submitted_at
+      LIMIT 10
+    )
+    UNION ALL
+    (
+      SELECT 'support', s.id::text, s.ticket_number || ': ' || s.subject, s.status, s.created_at,
+        '/kingdom/support'
+      FROM support_tickets s
+      WHERE s.status IN ('open', 'waiting-on-staff')
+      ORDER BY s.created_at
       LIMIT 10
     )
     UNION ALL

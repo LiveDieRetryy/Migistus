@@ -14,7 +14,9 @@ const EMAIL_CONFIG = {
 
 const FROM_EMAIL = process.env.FROM_EMAIL || 'noreply@migistus.com';
 const FROM_NAME = process.env.FROM_NAME || 'MIGISTUS';
-const APP_URL = process.env.APP_URL || 'http://localhost:3000';
+export const APP_URL = process.env.APP_URL
+  || process.env.NEXT_PUBLIC_APP_URL
+  || (process.env.NODE_ENV === 'production' ? 'https://www.migistus.com' : 'http://localhost:3000');
 
 function escapeHtml(value: unknown): string {
   return String(value)
@@ -58,7 +60,7 @@ export async function sendEmail(options: EmailOptions): Promise<boolean> {
       headers: {
         'X-Mailer': 'MIGISTUS Platform',
         'X-Priority': '3',
-        'List-Unsubscribe': '<mailto:unsubscribe@migistus.com>',
+        'List-Unsubscribe': `<${APP_URL}/unsubscribe>`,
         ...options.headers,
       },
     };
@@ -130,13 +132,13 @@ const luxuryEmailWrapper = (content: string, title: string) => `
                 </p>
               </div>
 
-              <!-- Contact Info -->
+              <!-- Support Info -->
               <div style="margin: 20px 0; padding: 15px 0;">
                 <p style="color: #71717a; font-size: 11px; margin: 5px 0; letter-spacing: 0.5px;">
                   <strong style="color: #FFD700;">© ${new Date().getFullYear()} MIGISTUS</strong> • All Rights Reserved
                 </p>
-                <p style="color: #52525b; font-size: 10px; margin: 8px 0 0 0;">
-                  ${FROM_EMAIL} | Support: support@migistus.com | Phone: +1 (555) 123-4567
+                <p style="color: #71717a; font-size: 11px; margin: 8px 0 0 0;">
+                  Need help? <a href="${APP_URL}/contact" style="color: #FFD700; text-decoration: none;">Contact MIGISTUS Support</a>
                 </p>
               </div>
 
@@ -144,8 +146,7 @@ const luxuryEmailWrapper = (content: string, title: string) => `
               <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255, 215, 0, 0.1);">
                 <p style="color: #52525b; font-size: 10px; margin: 0;">
                   <a href="${APP_URL}/privacy" style="color: #FFD700; text-decoration: none; margin: 0 8px;">Privacy Policy</a> •
-                  <a href="${APP_URL}/terms" style="color: #FFD700; text-decoration: none; margin: 0 8px;">Terms of Service</a> •
-                  <a href="${APP_URL}/unsubscribe" style="color: #FFD700; text-decoration: none; margin: 0 8px;">Unsubscribe</a>
+                  <a href="${APP_URL}/terms" style="color: #FFD700; text-decoration: none; margin: 0 8px;">Terms of Service</a>
                 </p>
               </div>
             </td>
@@ -234,7 +235,7 @@ export const emailTemplates = {
       <!-- Help Section -->
       <div style="background: rgba(0, 0, 0, 0.2); border-radius: 8px; padding: 15px; margin: 25px 0;">
         <p style="font-size: 12px; color: #a1a1aa; margin: 0;">
-          <strong style="color: #FFD700;">Need Help?</strong> Our support team is here 24/7. Email us at support@migistus.com or visit our help center in your account.
+          <strong style="color: #FFD700;">Need Help?</strong> Visit <a href="${APP_URL}/contact" style="color: #FFD700;">MIGISTUS Support</a> for account and order assistance.
         </p>
       </div>
 
@@ -374,7 +375,7 @@ export const emailTemplates = {
           Strong Password Tips
         </h3>
         <ul style="margin: 0; padding-left: 20px; color: #d4d4d8;">
-          <li style="margin-bottom: 8px; font-size: 14px;">Use at least 12 characters</li>
+          <li style="margin-bottom: 8px; font-size: 14px;">Use at least 10 characters</li>
           <li style="margin-bottom: 8px; font-size: 14px;">Mix uppercase, lowercase, numbers, and symbols</li>
           <li style="margin-bottom: 0; font-size: 14px;">Avoid using personal information</li>
         </ul>

@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { sendEmail, emailTemplates } from '@/lib/email';
 import { requireAdmin } from '@/lib/session';
+import { APP_URL } from '@/lib/email';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -48,7 +49,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Send drop notification emails to opted-in users
     try {
       const { users: optedInUsers } = await db.getUsersWithMarketingOptIn();
-      const dropUrl = `${process.env.APP_URL || 'http://localhost:3000'}/drops/${newDrop.id}`;
+      const dropUrl = `${APP_URL}/drops/${newDrop.id}`;
 
       // Calculate when drop ends
       const endDate = new Date(startDate.getTime() + (durationHours * 60 * 60 * 1000));

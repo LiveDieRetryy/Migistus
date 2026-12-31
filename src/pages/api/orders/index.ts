@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
 import { sendEmail, emailTemplates } from '@/lib/email';
 import { OrderValidationError, resolveOrderItems } from '@/lib/orders';
+import { APP_URL } from '@/lib/email';
 import { CapacityError } from '@/lib/db';
 
 export default async function handler(
@@ -121,7 +122,7 @@ export default async function handler(
       try {
         const user = await db.getUserById(session.userId);
         if (user && user.email) {
-          const orderDetailsUrl = `${process.env.APP_URL || 'http://localhost:3000'}/account/orders/${order.id}`;
+          const orderDetailsUrl = `${APP_URL}/account/orders/${order.id}`;
           const emailTemplate = emailTemplates.orderConfirmation(
             user.username || user.email,
             orderNumber,

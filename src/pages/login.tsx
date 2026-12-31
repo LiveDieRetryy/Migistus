@@ -80,9 +80,6 @@ export default function LoginPage() {
               className="w-full px-3 py-2 rounded bg-zinc-800 border border-zinc-700 text-white"
             />
           </div>
-          <Link href={`/forgot-password${form.email ? `?email=${encodeURIComponent(form.email)}` : ''}`} className="mt-2 block text-right text-sm text-yellow-400 hover:text-yellow-300">
-            Forgot password?
-          </Link>
           <div className="mb-6">
             <label className="block mb-1">Password</label>
             <div className="relative">
@@ -112,7 +109,12 @@ export default function LoginPage() {
             {loading && <Loader2 className="w-5 h-5 animate-spin" />}
             {loading ? 'Signing In...' : 'Sign In'}
           </button>
-          <div className="mt-4 text-center text-gray-400">
+          <div className="mt-4 text-center text-sm text-yellow-400 hover:text-yellow-300">
+            <Link href={`/forgot-password${form.email ? `?email=${encodeURIComponent(form.email)}` : ''}`}>
+              Forgot password?
+            </Link>
+          </div>
+          <div className="mt-2 text-center text-gray-400">
             Don&apos;t have an account?{" "}
             <Link href="/register" className="underline text-yellow-400">
               Register

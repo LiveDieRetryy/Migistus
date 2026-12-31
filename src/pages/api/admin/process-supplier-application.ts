@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { sendEmail, emailTemplates } from '@/lib/email';
 import { requireAdmin } from '@/lib/session';
+import { APP_URL } from '@/lib/email';
 
 interface SupplierApplication {
   id: string;
@@ -44,7 +45,7 @@ async function sendSupplierWelcomeEmail(
   supplierId: string
 ): Promise<boolean> {
   try {
-    const loginUrl = `${process.env.APP_URL || 'http://localhost:3000'}/supplier-login`;
+    const loginUrl = `${APP_URL}/supplier-login`;
     const emailTemplate = emailTemplates.supplierWelcome(companyName, supplierId, loginUrl);
 
     const result = await sendEmail({

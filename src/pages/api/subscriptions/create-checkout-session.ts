@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import Stripe from 'stripe';
+import { APP_URL } from '@/lib/email';
 import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
 
@@ -80,8 +81,8 @@ export default async function handler(
           quantity: 1,
         },
       ],
-      success_url: `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'}/account/subscription?success=true&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'}/account/subscription?canceled=true`,
+      success_url: `${APP_URL}/account/subscription?success=true&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${APP_URL}/account/subscription?canceled=true`,
       metadata: {
         userId: userId.toString(),
         tier: tier,

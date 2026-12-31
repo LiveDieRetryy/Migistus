@@ -882,11 +882,6 @@ export default function MainNavbar() {
                   <span className="text-lg">🚪</span>
                   <span className="font-medium">Sign Out</span>
                 </button>
-                {!loginForm.isRegistering && (
-                  <Link href={`/forgot-password${loginForm.email ? `?email=${encodeURIComponent(loginForm.email)}` : ''}`} className="block text-right text-sm text-yellow-400 hover:text-yellow-300">
-                    Forgot password?
-                  </Link>
-                )}
               </div>
             ) : (
               <div className="space-y-2 mb-4 pb-4 border-b border-zinc-700/50">
@@ -1345,6 +1340,14 @@ export default function MainNavbar() {
                   >
                     {loginForm.loading ? 'Signing In...' : 'Sign In'}
                   </button>
+                  {!loginForm.isRegistering && (
+                    <Link
+                      href={`/forgot-password${loginForm.email ? `?email=${encodeURIComponent(loginForm.email)}` : ''}`}
+                      className="block text-center text-sm text-yellow-400 hover:text-yellow-300"
+                    >
+                      Forgot password?
+                    </Link>
+                  )}
                 </>
               )}
             </form>

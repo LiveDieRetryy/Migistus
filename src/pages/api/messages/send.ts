@@ -5,6 +5,7 @@ import { emitChatMessage } from '@/utils/socketEmitter';
 import { getSessionFromRequest } from '@/lib/session';
 import { db } from '@/lib/db';
 import { sendEmail, emailTemplates } from '@/lib/email';
+import { APP_URL } from '@/lib/email';
 
 // Helper function to check if user1 follows user2
 async function checkIfFollowing(userId1: number, userId2: number): Promise<boolean> {
@@ -227,7 +228,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             if (unreadMessages.rows.length > 0) {
               const lastUnreadMessage = unreadMessages.rows[0];
               const messagePreview = lastUnreadMessage.content.substring(0, 150);
-              const messagesUrl = `${process.env.APP_URL || 'http://localhost:3000'}/account/messages/${finalConversationId}`;
+              const messagesUrl = `${APP_URL}/account/messages/${finalConversationId}`;
 
               const emailTemplate = emailTemplates.messageNotification(
                 recipient.username,

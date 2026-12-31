@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { generateResetToken, hashResetToken } from "@/lib/security";
 import { BCRYPT_COST, validateNewPassword } from "@/lib/passwords";
 import { getClientIp, isRateLimited } from "@/lib/rateLimit";
+import { isMasterAdminEmail } from "@/lib/adminEmail";
+import { APP_URL } from "@/lib/email";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -50,6 +52,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         message: "If an account with that email exists, a password reset link has been sent.",
       });
     }
+    if (user.tier === 'Admin' && !isMasterAdminEmail(user.email)) {
+      return res.status(200).json({
+        success: true,
+        message: "If an account with that email exists, a password reset link has been sent.",
+      });
+    }
     
     // Generate reset token
     const resetToken = generateResetToken();
@@ -61,7 +69,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Send reset email
     try {
       const resetAccountType = accountType === 'admin' || user.tier === 'Admin' ? 'admin' : '';
-      const resetUrl = `${process.env.APP_URL || 'http://localhost:3000'}/reset-password?token=${resetToken}${resetAccountType ? '&accountType=admin' : ''}`;
+      const resetUrl = `${APP_URL}/reset-password?token=${resetToken}${resetAccountType ? '&accountType=admin' : ''}`;
       const template = emailTemplates.passwordReset(user.username, resetUrl, 60);
       
       await sendEmail({
