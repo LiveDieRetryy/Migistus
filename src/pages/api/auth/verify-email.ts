@@ -2,10 +2,19 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { sql } from '@vercel/postgres';
 import { db } from '@/lib/db';
 import { sendEmail, emailTemplates } from '@/lib/email';
+import { randomInt } from 'crypto';
+import { getClientIp, isRateLimited } from '@/lib/rateLimit';
 
 function generateVerificationToken(): string {
-  // Generate a 6-digit verification code
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return randomInt(100000, 1000000).toString();
+}
+
+async function generateUniqueVerificationToken(): Promise<string> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const code = generateVerificationToken();
+    if (!await db.getVerificationToken(code)) return code;
+  }
+  throw new Error('Unable to generate a unique verification code');
 }
 
 export default async function handler(
@@ -18,6 +27,9 @@ export default async function handler(
 
     if (!email) {
       return res.status(400).json({ error: 'Email is required' });
+    }
+    if (isRateLimited(`verify-resend:${getClientIp(req)}:${String(email).toLowerCase()}`, 3, 15 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Too many verification emails. Please wait before trying again.' });
     }
 
     try {
@@ -39,7 +51,7 @@ export default async function handler(
       await db.cleanupExpiredTokens();
 
       // Generate and store token
-      const code = generateVerificationToken();
+      const code = await generateUniqueVerificationToken();
       const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
       
       // Delete any existing tokens for this email first
@@ -76,15 +88,19 @@ export default async function handler(
     }
   } else if (req.method === 'GET') {
     // Verify email with code
-    const { code } = req.query;
+    const { code, email } = req.query;
 
     if (!code || typeof code !== 'string') {
       return res.status(400).json({ error: 'Invalid verification code' });
     }
+    if (isRateLimited(`verify-code:${getClientIp(req)}`, 10, 15 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Too many verification attempts. Please wait before trying again.' });
+    }
 
     try {
       // Get verification token from database
-      const verificationToken = await db.getVerificationToken(code);
+      const verificationEmail = typeof email === 'string' ? email : undefined;
+      const verificationToken = await db.getVerificationToken(code, verificationEmail);
 
       if (!verificationToken) {
         return res.status(400).json({ error: 'Invalid or expired verification code' });
@@ -105,7 +121,7 @@ export default async function handler(
 
       // Mark user as verified
       await db.markUserAsVerified(verificationToken.email);
-      await db.markTokenAsUsed(code);
+      await db.markTokenAsUsed(code, verificationToken.email);
 
       return res.status(200).json({ 
         success: true,

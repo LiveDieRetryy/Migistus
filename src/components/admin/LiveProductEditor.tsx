@@ -70,6 +70,15 @@ interface ProductData {
   };
   returnPolicy: string;
   faqs: Array<{ question: string; answer: string }>;
+  colors: Array<{ name: string; hexColor: string; imageUrl?: string }>;
+  colorProductionMode: 'single' | 'multiple';
+  maxColors: number;
+  wholesaleCost: number;
+  minimumOrderQuantity: number;
+  monthlyCapacity: number;
+  productionLeadTimeDays: number;
+  msrp: number;
+  fulfillmentRegions: string;
   socialMetrics: {
     likes: number;
     shares: number;
@@ -128,6 +137,15 @@ const LiveProductEditor: React.FC<LiveProductEditorProps> = ({
     },
     returnPolicy: '30-day returns for unused products in original packaging.',
     faqs: [],
+    colors: [],
+    colorProductionMode: 'single',
+    maxColors: 1,
+    wholesaleCost: 0,
+    minimumOrderQuantity: 1,
+    monthlyCapacity: 1000,
+    productionLeadTimeDays: 30,
+    msrp: 0,
+    fulfillmentRegions: 'United States',
     socialMetrics: {
       likes: 0,
       shares: 0,
@@ -149,6 +167,7 @@ const LiveProductEditor: React.FC<LiveProductEditorProps> = ({
     { id: 'supplier', name: 'Supplier Info', icon: '🏪' },
     { id: 'shipping', name: 'Shipping & Warranty', icon: '🚚' },
     { id: 'social', name: 'Social & Tags', icon: '🏷️' }
+    ,{ id: 'colors', name: 'Color Voting', icon: '🎨' }
   ];
 
   const updateProduct = (field: string, value: any) => {
@@ -879,6 +898,117 @@ const LiveProductEditor: React.FC<LiveProductEditorProps> = ({
                     Add FAQ
                   </button>
                 </div>
+              </div>
+            )}
+
+            {activeSection === 'colors' && (
+              <div className="space-y-5">
+                <h3 className="text-lg font-semibold text-white">Color Voting</h3>
+                <label className="block text-sm text-zinc-300">
+                  Production rule
+                  <select
+                    value={product.colorProductionMode}
+                    onChange={(e) => updateProduct('colorProductionMode', e.target.value as 'single' | 'multiple')}
+                    className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-white"
+                  >
+                    <option value="single">Produce only the winning color</option>
+                    <option value="multiple">Produce multiple qualifying colors</option>
+                  </select>
+                </label>
+                {product.colorProductionMode === 'multiple' && (
+                  <label className="block text-sm text-zinc-300">
+                    Maximum colors to produce
+                    <input
+                      type="number"
+                      min="1"
+                      max="12"
+                      value={product.maxColors}
+                      onChange={(e) => updateProduct('maxColors', Math.max(1, parseInt(e.target.value) || 1))}
+                      className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-white"
+                    />
+                  </label>
+                )}
+                <div className="space-y-3">
+                  {product.colors.map((color, index) => (
+                    <div key={index} className="grid grid-cols-[1fr_80px_40px] gap-2">
+                      <input
+                        value={color.name}
+                        onChange={(e) => {
+                          const colors = [...product.colors];
+                          colors[index] = { ...colors[index], name: e.target.value };
+                          updateProduct('colors', colors);
+                        }}
+                        className="rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-white"
+                        placeholder="Color name"
+                      />
+                      <input
+                        type="color"
+                        value={color.hexColor}
+                        onChange={(e) => {
+                          const colors = [...product.colors];
+                          colors[index] = { ...colors[index], hexColor: e.target.value };
+                          updateProduct('colors', colors);
+                        }}
+                        className="h-10 w-20 rounded-lg bg-zinc-800"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateProduct('colors', product.colors.filter((_, i) => i !== index))}
+                        className="rounded-lg bg-red-900/60 text-red-300"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => updateProduct('colors', [...product.colors, { name: '', hexColor: '#000000' }])}
+                    className="rounded-lg bg-zinc-700 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-600"
+                  >
+                    Add color
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeSection === 'pricing' && (
+              <div className="mt-6 grid gap-4 rounded-xl border border-zinc-700 p-4 sm:grid-cols-2">
+                <label className="text-sm text-zinc-300">
+                  Wholesale cost
+                  <input type="number" min="0" step="0.01" value={product.wholesaleCost}
+                    onChange={(e) => updateProduct('wholesaleCost', Number(e.target.value))}
+                    className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-white" />
+                </label>
+                <label className="text-sm text-zinc-300">
+                  MSRP
+                  <input type="number" min="0" step="0.01" value={product.msrp}
+                    onChange={(e) => updateProduct('msrp', Number(e.target.value))}
+                    className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-white" />
+                </label>
+                <label className="text-sm text-zinc-300">
+                  Minimum order quantity
+                  <input type="number" min="1" value={product.minimumOrderQuantity}
+                    onChange={(e) => updateProduct('minimumOrderQuantity', Number(e.target.value))}
+                    className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-white" />
+                </label>
+                <label className="text-sm text-zinc-300">
+                  Monthly capacity
+                  <input type="number" min="1" value={product.monthlyCapacity}
+                    onChange={(e) => updateProduct('monthlyCapacity', Number(e.target.value))}
+                    className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-white" />
+                </label>
+                <label className="text-sm text-zinc-300">
+                  Production lead time (days)
+                  <input type="number" min="1" value={product.productionLeadTimeDays}
+                    onChange={(e) => updateProduct('productionLeadTimeDays', Number(e.target.value))}
+                    className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-white" />
+                </label>
+                <label className="text-sm text-zinc-300">
+                  Fulfillment regions
+                  <input value={product.fulfillmentRegions}
+                    onChange={(e) => updateProduct('fulfillmentRegions', e.target.value)}
+                    className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-white" />
+                </label>
               </div>
             )}
 

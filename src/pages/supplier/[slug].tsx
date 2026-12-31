@@ -143,11 +143,115 @@ export default function SupplierProfilePage() {
   const [showFollowersModal, setShowFollowersModal] = useState(false);
   const [userProfile, setUserProfile] = useState<any>(null);
   const [isOwnProfile, setIsOwnProfile] = useState(false);
+  const [supplierUserId, setSupplierUserId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (typeof slug !== 'string') return;
+    fetch(`/api/suppliers/${encodeURIComponent(slug)}`, { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = await response.json();
+        if (data.profile?.user_id) {
+          setSupplierUserId(Number(data.profile.user_id));
+        }
+      })
+      .catch((error) => console.error('Failed to load supplier contact identity:', error));
+  }, [slug]);
 
   const loadSupplierProfile = useCallback(async (supplierSlug: string) => {
     try {
       setLoading(true);
-      
+      const response = await fetch(`/api/suppliers/${encodeURIComponent(supplierSlug)}`, {
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        setSupplier(null);
+        return;
+      }
+      const { profile } = await response.json();
+      const productsResponse = await fetch('/api/products', { cache: 'no-store' });
+      const productsPayload = productsResponse.ok ? await productsResponse.json() : { products: [] };
+      const products = (productsPayload.products || []).filter((product: any) =>
+        Number(product.supplierId || product.supplier_id) === Number(profile.user_id)
+      );
+      const details = profile.profile_details || {};
+      const mappedProfile: SupplierProfile = {
+        id: String(profile.user_id),
+        slug: profile.slug || supplierSlug,
+        name: profile.company_name,
+        companyName: profile.company_name,
+        logo: profile.logo || '/Icons/SupplierPlaceHolder.png',
+        bannerImage: profile.banner || undefined,
+        description: profile.description || 'Verified MIGISTUS supplier',
+        shortBio: (profile.description || 'Verified MIGISTUS supplier').slice(0, 160),
+        location: {
+          address: profile.address || '',
+          city: details.location?.city || '',
+          state: details.location?.state || '',
+          country: profile.country || details.location?.country || '',
+          displayLocation: [details.location?.city, details.location?.state, profile.country].filter(Boolean).join(', ') || profile.address || 'Location verified by MIGISTUS',
+        },
+        contactInfo: {
+          email: profile.email || '',
+          phone: profile.phone || '',
+          website: profile.website || '',
+        },
+        socialMedia: details.socialMedia || {},
+        businessInfo: {
+          yearEstablished: Number(details.businessInfo?.yearEstablished || new Date(profile.created_at).getFullYear()),
+          businessType: details.businessInfo?.businessType || 'Supplier',
+          specialties: profile.product_categories || details.specialties || [],
+          certifications: profile.certifications || details.certifications || [],
+        },
+        stats: {
+          followers: 0,
+          totalProducts: products.length,
+          totalSales: products.reduce((sum: number, product: any) => sum + Number(product.pledges || 0), 0),
+          avgRating: Number(profile.rating || 0),
+          reviewCount: Number(profile.total_reviews || 0),
+          responseTime: '< 24 hours',
+        },
+        socialMetrics: {
+          posts: products.length,
+          likes: 0,
+          shares: 0,
+          engagement: 0,
+        },
+        recentActivity: products.slice(0, 5).map((product: any) => ({
+          id: String(product.id),
+          type: 'product',
+          title: product.name,
+          description: product.description || '',
+          timestamp: formatTimeAgo(product.created_at || product.createdAt || new Date().toISOString()),
+          image: product.image || product.images?.[0],
+          likes: 0,
+          comments: 0,
+          shares: 0,
+        })),
+        featuredProducts: products.slice(0, 6).map((product: any) => ({
+          id: String(product.id),
+          name: product.name,
+          image: product.image || product.images?.[0] || '/images/product-placeholder.jpg',
+          price: Number(product.price || 0),
+          originalPrice: Number(product.originalPrice || product.price || 0),
+          votes: Number(product.votes || 0),
+          pledges: Number(product.pledges || 0),
+          stage: product.stage || 'active',
+        })),
+        achievements: profile.is_verified ? [{
+          id: 'verified',
+          title: 'MIGISTUS Verified',
+          description: 'Approved by MIGISTUS staff',
+          icon: '✓',
+          dateEarned: profile.updated_at || profile.created_at,
+        }] : [],
+        verified: Boolean(profile.is_verified),
+        memberSince: new Date(profile.created_at).toLocaleDateString(),
+        lastActive: 'Recently',
+      };
+      setSupplier(mappedProfile);
+      return;
+
       // Load supplier profile from localStorage first
       let supplierData: SupplierProfile | null = null;
       
@@ -155,7 +259,7 @@ export default function SupplierProfilePage() {
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
         if (key?.startsWith('supplierProfile_')) {
-          const profile = JSON.parse(localStorage.getItem(key) || '{}');
+          const profile = JSON.parse(localStorage.getItem(key!) || '{}');
           const profileSlug = (profile.name || '').toLowerCase().replace(/\s+/g, '-');
           
           if (profileSlug === supplierSlug || profile.id === supplierSlug) {
@@ -233,7 +337,7 @@ export default function SupplierProfilePage() {
               }));
             
             supplierData = {
-              id: profile.id || key.replace('supplierProfile_', ''),
+              id: profile.id || key!.replace('supplierProfile_', ''),
               slug: profileSlug,
               name: profile.name || profile.businessInfo?.businessName || "Unknown Supplier",
               companyName: profile.businessInfo?.businessName || profile.name || "Unknown Company",
@@ -759,7 +863,18 @@ export default function SupplierProfilePage() {
                             <Users className="w-4 h-4 sm:w-5 sm:h-5" />
                             {isFollowing ? 'Following' : 'Follow'}
                           </button>
-                          <button className="px-4 py-2.5 sm:py-3 bg-zinc-800/80 hover:bg-zinc-700 border border-zinc-700 text-white rounded-xl transition-all duration-300 shadow-lg flex items-center justify-center">
+                          <button
+                            type="button"
+                            disabled={!supplierUserId}
+                            onClick={() => {
+                              if (!supplierUserId) return;
+                              router.push(
+                                `/messages?userId=${supplierUserId}&username=${encodeURIComponent(supplier.name)}`
+                              );
+                            }}
+                            className="px-4 py-2.5 sm:py-3 bg-zinc-800/80 hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 border border-zinc-700 text-white rounded-xl transition-all duration-300 shadow-lg flex items-center justify-center"
+                            aria-label={`Message ${supplier.name}`}
+                          >
                             <MessageCircle className="w-4 h-4 sm:w-5 sm:h-5" />
                           </button>
                         </>

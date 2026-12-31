@@ -29,10 +29,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       ) {
         return res.status(401).json({ error: 'Invalid email or password' });
       }
+      if (user.email_verified === false) {
+        return res.status(403).json({
+          error: 'Please verify your email address before signing in.',
+          requiresVerification: true,
+        });
+      }
 
       const supplier = await db.getSupplierProfileByUserId(user.id);
-      if (!supplier || supplier.is_active !== true) {
-        return res.status(403).json({ error: 'Supplier account is not active. Please contact support.' });
+      if (!supplier) {
+        return res.status(403).json({ error: 'Supplier profile not found. Please contact support.' });
       }
 
       const sessionToken = await createSession(
@@ -52,7 +58,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           email: user.email,
           name: supplier.company_name,
           companyName: supplier.company_name,
-          status: supplier.status,
+          status: supplier.is_active ? 'active' : 'pending-review',
           contactPerson: supplier.contact_person,
           phone: supplier.phone,
           address: supplier.address,

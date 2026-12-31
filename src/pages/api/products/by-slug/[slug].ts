@@ -3,6 +3,7 @@ import { productStorage } from '@/utils/productStorageV2';
 import { requireAdmin } from '@/lib/session';
 import { sanitizeRichText } from '@/lib/htmlSanitizer';
 import { normalizeProductNumbers } from '@/lib/products';
+import { db } from '@/lib/db';
 
 interface Product {
   id: number;
@@ -120,6 +121,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           location: 'MIGISTUS Verified'
         }
       });
+      enhancedProduct.colors = await db.getProductColors(product.id);
+      enhancedProduct.colorProductionMode = product.color_production_mode || 'single';
+      enhancedProduct.maxColors = Number(product.max_colors || 1);
 
       // Get vote count from productStorage
       try {

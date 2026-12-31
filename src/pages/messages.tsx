@@ -15,6 +15,7 @@ export default function MessagesPage() {
     otherUserId: number;
     otherUserName: string;
     otherUserAvatar?: string;
+    isStaff?: boolean;
   } | null>(null);
   const [conversations, setConversations] = useState<any[]>([]);
 
@@ -73,6 +74,7 @@ export default function MessagesPage() {
           otherUserId: conv.otherUserId,
           otherUserName: username || conv.otherUserName,
           otherUserAvatar: conv.otherUserAvatar
+          ,isStaff: conv.isStaff
         });
       } else if (username) {
         setSelectedConversation({
@@ -80,6 +82,7 @@ export default function MessagesPage() {
           otherUserId: 0,
           otherUserName: username,
           otherUserAvatar: undefined
+          ,isStaff: username === 'MIGISTUS'
         });
       }
       return;
@@ -151,6 +154,7 @@ export default function MessagesPage() {
               otherUserId={selectedConversation.otherUserId}
               otherUserName={selectedConversation.otherUserName}
               otherUserAvatar={selectedConversation.otherUserAvatar}
+              isStaff={selectedConversation.isStaff}
               onConversationCreated={handleConversationCreated}
               onBack={() => {
                 setSelectedConversation(null);

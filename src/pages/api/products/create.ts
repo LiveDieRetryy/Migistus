@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/session';
 import { sanitizeRichText } from '@/lib/htmlSanitizer';
 import { emitNotification } from '@/utils/socketEmitter';
+import { canSupplierSubmitProducts, validateProductColors } from '@/lib/products';
 
 function escapeHtml(value: unknown): string {
   return String(value)
@@ -31,6 +32,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       supplierProfile = await db.getSupplierProfileByUserId(session.userId);
       if (!supplierProfile || session.tier !== 'Supplier') {
         return res.status(403).json({ error: 'Forbidden' });
+      }
+      if (!supplierProfile.is_active || !supplierProfile.is_verified) {
+        return res.status(403).json({
+          error: 'Your supplier account must be approved by MIGISTUS staff before you can submit products.'
+        });
+      }
+      if (!canSupplierSubmitProducts(supplierProfile)) {
+        return res.status(403).json({
+          error: 'Accept the current MIGISTUS Supplier Agreement before submitting products.'
+        });
       }
       productData.supplierId = supplierProfile.user_id;
       productData.status = 'pending-review';
@@ -71,7 +82,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       shipping: productData.shipping || productData.details?.shipping,
       returnPolicy: productData.returnPolicy || productData.details?.returnPolicy,
       faqs: productData.faqs || productData.details?.faqs || [],
+      colorProductionMode: productData.colorProductionMode === 'multiple' ? 'multiple' : 'single',
+      maxColors: Math.min(Math.max(Number(productData.maxColors || 1), 1), 12),
+      commercial: {
+        wholesaleCost: Math.max(Number(productData.wholesaleCost || 0), 0),
+        msrp: Math.max(Number(productData.msrp || 0), 0),
+        minimumOrderQuantity: Math.max(parseInt(productData.minimumOrderQuantity || 1, 10), 1),
+        monthlyCapacity: Math.max(parseInt(productData.monthlyCapacity || 1, 10), 1),
+        productionLeadTimeDays: Math.max(parseInt(productData.productionLeadTimeDays || 30, 10), 1),
+        fulfillmentRegions: String(productData.fulfillmentRegions || 'United States'),
+      },
     };
+    const colors = validateProductColors(productData.colors);
 
     const newProduct = await db.createProduct({
       ...productData,
@@ -79,6 +101,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       supplierId: productData.supplierId || null,
       supplierName: supplierProfile?.company_name || 'MIGISTUS Partners',
       details,
+      colorProductionMode: details.colorProductionMode,
+      maxColors: details.maxColors,
       votes: 0,
       pledges: productData.pledgeCount || 0,
       goal: productData.targetAmount || 100,
@@ -87,6 +111,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       pricingTiers: productData.pricingTiers || [],
       featured: false
     });
+    if (colors.length > 0) {
+      await db.setProductColors(Number(newProduct.id), colors);
+    }
 
     if (supplierProfile) {
       const admins = (await db.getAllUsers()).filter((user: any) => user.tier === 'Admin');

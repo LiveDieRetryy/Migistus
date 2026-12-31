@@ -1,18 +1,31 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
+import { createHash } from 'crypto';
 
-// Mock email sending function (replace with actual email service like SendGrid, Mailgun, etc.)
-async function sendEmail(to: string, subject: string, htmlContent: string, textContent: string) {
-  // For demo purposes, we'll just log the email
-  console.log(`📧 Email sent to ${to}:`);
-  console.log(`Subject: ${subject}`);
-  console.log(`Content: ${textContent.substring(0, 100)}...`);
-  
-  // Simulate email sending delay
-  await new Promise(resolve => setTimeout(resolve, 100));
-  
-  return { success: true, messageId: `mock_${Date.now()}` };
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;',
+  })[character] || character);
+}
+
+function selectRecipients(
+  users: any[],
+  targetType: string,
+  tiers: string[],
+  senderId: number
+) {
+  return users.filter((user) => {
+    if (user.banned || Number(user.id) === senderId || !user.email) return false;
+    if (targetType === 'all') return true;
+    if (targetType === 'marketing_optin') return user.agree_to_marketing === true;
+    if (targetType === 'specific_tiers') return tiers.includes(user.tier);
+    return false;
+  });
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -37,36 +50,64 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         content,
         targetAudience,
         sendImmediately,
-        scheduledFor
+        scheduledFor,
+        channel = 'inbox',
       } = req.body;
       
       if (!subject || !content || !name) {
         return res.status(400).json({ error: "Name, subject, and content are required" });
       }
       
-      const users = await db.getAllUsers();
-      let targetUsers: any[] = [];
-      
-      // Filter users based on target audience
-      if (targetAudience.type === 'all') {
-        targetUsers = users.filter((user: any) => user.email && !user.banned);
-      } else if (targetAudience.type === 'marketing_optin') {
-        targetUsers = users.filter((user: any) => 
-          user.email && 
-          !user.banned && 
-          user.agree_to_marketing === true
-        );
-      } else if (targetAudience.type === 'specific_tiers') {
-        targetUsers = users.filter((user: any) => 
-          user.email && 
-          !user.banned && 
-          user.agree_to_marketing === true &&
-          targetAudience.tiers?.includes(user.tier)
-        );
+      if (!['inbox', 'email', 'both'].includes(channel)) {
+        return res.status(400).json({ error: 'Invalid campaign channel' });
       }
+      const users = await db.getAllUsers();
+      const targetUsers = selectRecipients(
+        users,
+        targetAudience?.type || 'all',
+        targetAudience?.tiers || [],
+        session.userId
+      );
       
       if (targetUsers.length === 0) {
         return res.status(400).json({ error: "No users match the target criteria" });
+      }
+      const requestKey = createHash('sha256')
+        .update([
+          session.userId,
+          name,
+          subject,
+          content,
+          channel,
+          JSON.stringify(targetAudience || {}),
+        ].join('|'))
+        .digest('hex');
+
+      if (req.body.previewOnly === true) {
+        return res.status(200).json({
+          preview: {
+            recipientCount: targetUsers.length,
+            inboxRecipients: channel === 'inbox' || channel === 'both' ? targetUsers.length : 0,
+            emailRecipients: channel === 'email' || channel === 'both'
+              ? targetUsers.filter((user) => user.agree_to_marketing === true).length
+              : 0,
+            sample: targetUsers.slice(0, 5).map((user) => ({
+              id: user.id,
+              username: user.username,
+              email: user.email,
+              tier: user.tier,
+            })),
+          },
+          requestKey,
+        });
+      }
+
+      const duplicate = await db.getCampaignByRequestKey(requestKey);
+      if (duplicate) {
+        return res.status(409).json({
+          error: 'This exact campaign was already created by you.',
+          campaign: duplicate,
+        });
       }
       
       const campaign = await db.createEmailCampaign({
@@ -75,13 +116,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         content,
         targetTier: targetAudience.tiers?.[0] || null,
         status: sendImmediately ? 'sending' : 'scheduled',
-        scheduledFor
+        scheduledFor,
+        senderId: session.userId,
+        channel,
+        targetAudience,
+        requestKey,
+        targetedCount: targetUsers.length,
       });
       
       if (sendImmediately) {
-        console.log(`🚀 Starting email campaign: ${subject} to ${targetUsers.length} users`);
-        
-        let sentCount = 0;
+        let inboxCount = 0;
+        let emailCount = 0;
         let failedCount = 0;
         
         for (const user of targetUsers) {
@@ -90,9 +135,30 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
               .replace(/{{firstName}}/g, user.first_name || user.username)
               .replace(/{{username}}/g, user.username)
               .replace(/{{tier}}/g, user.tier || 'Member');
-            
-            await sendEmail(user.email, subject, personalizedContent, personalizedContent);
-            sentCount++;
+            const personalizedSubject = subject
+              .replace(/{{firstName}}/g, user.first_name || user.username)
+              .replace(/{{username}}/g, user.username);
+
+            if (channel === 'inbox' || channel === 'both') {
+              await db.sendStaffDirectMessage({
+                senderId: session.userId,
+                recipientId: Number(user.id),
+                content: `${personalizedSubject}\n\n${personalizedContent}`,
+              });
+              inboxCount++;
+            }
+
+            if ((channel === 'email' || channel === 'both') && user.agree_to_marketing === true) {
+              await db.queueEmail({
+                recipientEmail: user.email,
+                recipientName: user.first_name || user.username,
+                subject: personalizedSubject,
+                textContent: personalizedContent,
+                htmlContent: `<div style="white-space:pre-wrap">${escapeHtml(personalizedContent)}</div>`,
+                priority: 'normal',
+              });
+              emailCount++;
+            }
           } catch (error) {
             console.error(`Failed to send email to ${user.email}:`, error);
             failedCount++;
@@ -101,15 +167,29 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         
         await db.updateEmailCampaign(campaign.id, {
           status: 'completed',
-          sentAt: new Date().toISOString()
+          sentAt: new Date().toISOString(),
+          inboxCount,
+          emailCount,
+          failedCount,
         });
         
-        console.log(`✅ Email campaign completed: ${sentCount} sent, ${failedCount} failed`);
+        return res.status(201).json({
+          success: true,
+          message: 'Campaign delivered',
+          campaign,
+          delivery: {
+            targeted: targetUsers.length,
+            inbox: inboxCount,
+            emailQueued: emailCount,
+            failed: failedCount,
+            emailOptInRequired: true,
+          },
+        });
       }
       
       return res.status(201).json({ 
         success: true, 
-        message: sendImmediately ? "Email campaign sent successfully" : "Email campaign scheduled successfully",
+        message: "Campaign scheduled successfully",
         campaign
       });
     } catch (error) {

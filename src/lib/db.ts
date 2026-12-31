@@ -228,21 +228,25 @@ export const db = {
     return result.rows[0];
   },
 
-  async getVerificationToken(code: string) {
+  async getVerificationToken(code: string, email?: string) {
     const result = await sql`
       SELECT * FROM verification_tokens 
-      WHERE code = ${code} AND used = false AND expires_at > CURRENT_TIMESTAMP
+      WHERE code = ${code}
+        AND used = false
+        AND expires_at > CURRENT_TIMESTAMP
+        AND (${email ? email.toLowerCase() : null}::text IS NULL OR email = ${email ? email.toLowerCase() : null})
       ORDER BY created_at DESC
       LIMIT 1
     `;
     return result.rows[0] || null;
   },
 
-  async markTokenAsUsed(code: string) {
+  async markTokenAsUsed(code: string, email?: string) {
     await sql`
       UPDATE verification_tokens 
       SET used = true, updated_at = CURRENT_TIMESTAMP
       WHERE code = ${code}
+        AND (${email ? email.toLowerCase() : null}::text IS NULL OR email = ${email ? email.toLowerCase() : null})
     `;
   },
 
@@ -251,6 +255,10 @@ export const db = {
       DELETE FROM verification_tokens 
       WHERE expires_at < CURRENT_TIMESTAMP OR used = true
     `;
+  },
+
+  async deleteVerificationTokensForEmail(email: string) {
+    await sql`DELETE FROM verification_tokens WHERE email = ${email.toLowerCase()}`;
   },
 
   async cleanupExpiredSessions() {
@@ -429,7 +437,8 @@ export const db = {
       INSERT INTO products (
         name, description, image, goal, link, timeframe, category, 
         votes, featured, pledges, pricing_tiers, slug, stage, status,
-        vote_end_date, details, supplier_id, supplier_name, created_at
+        vote_end_date, details, supplier_id, supplier_name,
+        color_production_mode, max_colors, created_at
       ) VALUES (
         ${data.name}, ${data.description}, ${data.image}, ${data.goal || 0}, 
         ${data.link || ''}, ${data.timeframe || '30 days'}, ${data.category || 'General'},
@@ -440,6 +449,8 @@ export const db = {
         ${JSON.stringify(data.details || {})},
         ${data.supplierId || null},
         ${data.supplierName || null},
+        ${data.colorProductionMode || 'single'},
+        ${data.maxColors || 1},
         ${data.created_at || data.createdAt || new Date().toISOString()}
       )
       RETURNING *
@@ -471,6 +482,11 @@ export const db = {
     if (data.details !== undefined) { updates.push(`details = $${updates.length + 1}`); values.push(JSON.stringify(data.details)); }
     if (data.approvedAt !== undefined) { updates.push(`promoted_at = $${updates.length + 1}`); values.push(data.approvedAt); }
     if (data.stage_entered_at !== undefined) { updates.push(`stage_entered_at = $${updates.length + 1}`); values.push(data.stage_entered_at); }
+    if (data.reviewNotes !== undefined) { updates.push(`review_notes = $${updates.length + 1}`); values.push(data.reviewNotes); }
+    if (data.reviewedBy !== undefined) { updates.push(`reviewed_by = $${updates.length + 1}`); values.push(data.reviewedBy); }
+    if (data.reviewedAt !== undefined) { updates.push(`reviewed_at = $${updates.length + 1}`); values.push(data.reviewedAt); }
+    if (data.colorProductionMode !== undefined) { updates.push(`color_production_mode = $${updates.length + 1}`); values.push(data.colorProductionMode); }
+    if (data.maxColors !== undefined) { updates.push(`max_colors = $${updates.length + 1}`); values.push(data.maxColors); }
 
     if (updates.length === 0) return null;
 
@@ -483,6 +499,224 @@ export const db = {
 
   async deleteProduct(id: number) {
     await sql`DELETE FROM products WHERE id = ${id}`;
+  },
+
+  async setProductColors(productId: number, colors: Array<{
+    name: string;
+    hexColor: string;
+    imageUrl?: string;
+    sortOrder?: number;
+  }>) {
+    const client = createClient();
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('DELETE FROM product_color_options WHERE product_id = $1', [productId]);
+      for (const color of colors) {
+        await client.query(
+          `INSERT INTO product_color_options (
+            product_id, name, hex_color, image_url, sort_order
+          ) VALUES ($1, $2, $3, $4, $5)`,
+          [productId, color.name, color.hexColor, color.imageUrl || null, color.sortOrder || 0]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
+  },
+
+  async getProductColors(productId: number) {
+    const result = await sql`
+      SELECT
+        pco.*,
+        COALESCE(SUM(pcv.vote_weight), 0)::int AS vote_weight,
+        COUNT(pcv.id)::int AS vote_count
+      FROM product_color_options pco
+      LEFT JOIN product_color_votes pcv ON pcv.color_option_id = pco.id
+      WHERE pco.product_id = ${productId} AND pco.is_active = true
+      GROUP BY pco.id
+      ORDER BY pco.sort_order, pco.id
+    `;
+    return result.rows;
+  },
+
+  async castProductColorVote(data: {
+    productId: number;
+    userId: number;
+    colorOptionId: number;
+    voteWeight: number;
+  }) {
+    const result = await sql`
+      INSERT INTO product_color_votes (
+        product_id, user_id, color_option_id, vote_weight
+      )
+      VALUES (
+        ${data.productId}, ${data.userId}, ${data.colorOptionId}, ${data.voteWeight}
+      )
+      ON CONFLICT (product_id, user_id)
+      DO UPDATE SET
+        color_option_id = EXCLUDED.color_option_id,
+        vote_weight = EXCLUDED.vote_weight,
+        updated_at = CURRENT_TIMESTAMP
+      RETURNING *
+    `;
+    return result.rows[0];
+  },
+
+  async selectProductionColors(productId: number) {
+    const product = await this.getProduct(productId);
+    const colors = await this.getProductColors(productId);
+    const limit = product?.color_production_mode === 'multiple'
+      ? Math.min(Math.max(Number(product.max_colors || 1), 1), colors.length)
+      : 1;
+    const selected = colors
+      .sort((a, b) => Number(b.vote_weight) - Number(a.vote_weight))
+      .slice(0, limit)
+      .map((color) => ({
+        id: Number(color.id),
+        name: color.name,
+        hexColor: color.hex_color,
+        voteWeight: Number(color.vote_weight || 0),
+      }));
+
+    await sql`
+      UPDATE products
+      SET details = COALESCE(details, '{}'::jsonb) || jsonb_build_object(
+        'selectedProductionColors', ${JSON.stringify(selected)}::jsonb
+      )
+      WHERE id = ${productId}
+    `;
+    return selected;
+  },
+
+  async getUserColorVote(productId: number, userId: number) {
+    const result = await sql`
+      SELECT * FROM product_color_votes
+      WHERE product_id = ${productId} AND user_id = ${userId}
+      LIMIT 1
+    `;
+    return result.rows[0] || null;
+  },
+
+  async getSupplierProductSummary(userId: number) {
+    const products = await sql`
+      SELECT *
+      FROM products
+      WHERE supplier_id = ${userId}
+      ORDER BY created_at DESC
+    `;
+
+    for (const product of products.rows) {
+      product.colors = await this.getProductColors(Number(product.id));
+      product.timeline = await this.getProductStageHistory(Number(product.id));
+      const metrics = await sql`
+        SELECT
+          (SELECT COALESCE(SUM(value), 0)::int
+           FROM votes WHERE product_id = ${product.id}) AS weighted_votes,
+          (SELECT COALESCE(SUM(quantity), 0)::int
+           FROM pledges WHERE product_id = ${product.id}) AS total_pledges,
+          (SELECT COUNT(*)::int
+           FROM orders o
+           JOIN order_items oi ON oi.order_id = o.id
+           WHERE oi.product_id = ${product.id}
+             AND o.payment_status = 'paid') AS paid_orders
+      `;
+      product.metrics = {
+        weightedVotes: Number(metrics.rows[0].weighted_votes || 0),
+        totalPledges: Number(metrics.rows[0].total_pledges || 0),
+        paidOrders: Number(metrics.rows[0].paid_orders || 0),
+        estimatedRevenue: Number(product.price || 0) * Number(metrics.rows[0].total_pledges || 0),
+      };
+    }
+
+    return products.rows;
+  },
+
+  async getSupplierOrders(supplierUserId: number) {
+    const result = await sql`
+      SELECT
+        o.id,
+        o.order_number,
+        o.status,
+        o.payment_status,
+        o.tracking_number,
+        o.created_at,
+        COALESCE(json_agg(
+          json_build_object(
+            'productId', oi.product_id,
+            'productName', oi.product_name,
+            'quantity', oi.quantity,
+            'unitPrice', oi.unit_price,
+            'totalPrice', oi.total_price
+          )
+        ) FILTER (WHERE oi.id IS NOT NULL), '[]'::json) AS items
+      FROM orders o
+      JOIN order_items oi ON oi.order_id = o.id
+      JOIN products p ON p.id = oi.product_id
+      WHERE p.supplier_id = ${supplierUserId}
+      GROUP BY o.id
+      ORDER BY o.created_at DESC
+      LIMIT 100
+    `;
+    return result.rows;
+  },
+
+  async updateSupplierOrder(
+    supplierUserId: number,
+    orderId: number,
+    data: { status: string; trackingNumber?: string }
+  ) {
+    const allowedStatuses = new Set(['processing', 'shipped', 'delivered']);
+    if (!allowedStatuses.has(data.status)) {
+      throw new Error('Invalid fulfillment status');
+    }
+    const result = await sql`
+      UPDATE orders o
+      SET
+        status = ${data.status},
+        tracking_number = ${data.trackingNumber || null},
+        updated_at = CURRENT_TIMESTAMP
+      WHERE o.id = ${orderId}
+        AND EXISTS (
+          SELECT 1
+          FROM order_items oi
+          JOIN products p ON p.id = oi.product_id
+          WHERE oi.order_id = o.id
+            AND p.supplier_id = ${supplierUserId}
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM order_items oi
+          JOIN products p ON p.id = oi.product_id
+          WHERE oi.order_id = o.id
+            AND p.supplier_id IS DISTINCT FROM ${supplierUserId}
+        )
+      RETURNING o.*
+    `;
+    return result.rows[0] || null;
+  },
+
+  async createSupplierDocument(data: {
+    productId: number;
+    supplierId: number;
+    name: string;
+    url: string;
+    documentType?: string;
+  }) {
+    const result = await sql`
+      INSERT INTO product_supplier_documents (
+        product_id, supplier_id, name, url, document_type
+      ) VALUES (
+        ${data.productId}, ${data.supplierId}, ${data.name},
+        ${data.url}, ${data.documentType || 'general'}
+      )
+      RETURNING *
+    `;
+    return result.rows[0];
   },
 
   // Vote operations (extended)
@@ -2306,27 +2540,51 @@ export const db = {
   // Supplier Applications
   async createSupplierApplication(userId: number | null, data: {
     companyName: string;
+    contactPerson?: string;
+    contactTitle?: string;
     email: string;
     phone?: string;
     website?: string;
     description?: string;
     productCategories?: string[];
     certifications?: any[];
+    addressLine1?: string;
+    addressLine2?: string;
+    city?: string;
+    state?: string;
+    postalCode?: string;
+    country?: string;
+    yearsInBusiness?: string;
+    expectedVolume?: string;
+    applicationDetails?: Record<string, unknown>;
   }) {
     const result = await sql`
       INSERT INTO supplier_applications (
-        user_id, company_name, email, phone, website, description,
-        product_categories, certifications
+        user_id, company_name, contact_person, contact_title, email, phone,
+        website, description, product_categories, certifications,
+        address_line_1, address_line_2, city, state, postal_code, country,
+        years_in_business, expected_volume, application_details
       )
       VALUES (
         ${userId},
         ${data.companyName},
+        ${data.contactPerson || null},
+        ${data.contactTitle || null},
         ${data.email},
         ${data.phone || null},
         ${data.website || null},
         ${data.description || null},
         ${JSON.stringify(data.productCategories || [])},
-        ${JSON.stringify(data.certifications || [])}
+        ${JSON.stringify(data.certifications || [])},
+        ${data.addressLine1 || null},
+        ${data.addressLine2 || null},
+        ${data.city || null},
+        ${data.state || null},
+        ${data.postalCode || null},
+        ${data.country || null},
+        ${data.yearsInBusiness || null},
+        ${data.expectedVolume || null},
+        ${JSON.stringify(data.applicationDetails || {})}
       )
       RETURNING *
     `;
@@ -2356,8 +2614,176 @@ export const db = {
     return result.rows[0] || null;
   },
 
+  async getSupplierApplicationByUserId(userId: number) {
+    const result = await sql`
+      SELECT * FROM supplier_applications WHERE user_id = ${userId} LIMIT 1
+    `;
+    return result.rows[0] || null;
+  },
+
+  async getConversationBetweenUsers(user1Id: number, user2Id: number) {
+    const result = await sql`
+      SELECT id FROM conversations
+      WHERE (user1_id = ${user1Id} AND user2_id = ${user2Id})
+         OR (user1_id = ${user2Id} AND user2_id = ${user1Id})
+      ORDER BY last_message_at DESC
+      LIMIT 1
+    `;
+    return result.rows[0] || null;
+  },
+
+  async getSupplierStaffConversation(supplierUserId: number) {
+    const result = await sql`
+      SELECT c.id
+      FROM conversations c
+      JOIN users u ON u.id = CASE
+        WHEN c.user1_id = ${supplierUserId} THEN c.user2_id
+        ELSE c.user1_id
+      END
+      WHERE (c.user1_id = ${supplierUserId} OR c.user2_id = ${supplierUserId})
+        AND u.tier = 'Admin'
+      ORDER BY c.last_message_at DESC
+      LIMIT 1
+    `;
+    return result.rows[0] || null;
+  },
+
+  async activateSupplierProfile(userId: number) {
+    const result = await sql`
+      UPDATE supplier_profiles
+      SET is_active = true, is_verified = true, updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ${userId}
+      RETURNING *
+    `;
+    return result.rows[0] || null;
+  },
+
+  async acceptSupplierTerms(data: {
+    userId: number;
+    termsVersion: string;
+    ipAddress?: string;
+    userAgent?: string;
+  }) {
+    const client = createClient();
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      const profileResult = await client.query(
+        `SELECT * FROM supplier_profiles
+         WHERE user_id = $1 AND is_active = true AND is_verified = true
+         FOR UPDATE`,
+        [data.userId]
+      );
+      const profile = profileResult.rows[0];
+      if (!profile) throw new Error('Approved supplier profile not found');
+
+      await client.query(
+        `INSERT INTO supplier_terms_acceptances (
+           supplier_profile_id, user_id, terms_version, ip_address, user_agent
+         ) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (supplier_profile_id, terms_version) DO NOTHING`,
+        [profile.id, data.userId, data.termsVersion, data.ipAddress || null, data.userAgent || null]
+      );
+      const updated = await client.query(
+        `UPDATE supplier_profiles
+         SET terms_version = $2,
+             terms_accepted_at = CURRENT_TIMESTAMP,
+             terms_accepted_ip = $3,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1
+         RETURNING *`,
+        [profile.id, data.termsVersion, data.ipAddress || null]
+      );
+      await client.query('COMMIT');
+      return updated.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
+  },
+
+  async createSupplierDocumentRequest(data: {
+    applicationId: number;
+    supplierUserId: number;
+    requestedBy: number;
+    title: string;
+    description?: string;
+    dueAt?: string;
+  }) {
+    const result = await sql`
+      INSERT INTO supplier_document_requests (
+        application_id, supplier_user_id, requested_by, title, description, due_at
+      ) VALUES (
+        ${data.applicationId}, ${data.supplierUserId}, ${data.requestedBy},
+        ${data.title}, ${data.description || null}, ${data.dueAt || null}
+      ) RETURNING *
+    `;
+    return result.rows[0];
+  },
+
+  async getSupplierDocumentRequests(userId: number) {
+    const result = await sql`
+      SELECT
+        r.*,
+        (
+          SELECT json_agg(json_build_object(
+            'id', s.id,
+            'originalName', s.original_name,
+            'mimeType', s.mime_type,
+            'fileSize', s.file_size,
+            'uploadedAt', s.uploaded_at
+          ) ORDER BY s.uploaded_at DESC)
+          FROM supplier_document_submissions s
+          WHERE s.request_id = r.id
+        ) AS submissions
+      FROM supplier_document_requests r
+      WHERE r.supplier_user_id = ${userId}
+      ORDER BY r.created_at DESC
+    `;
+    return result.rows;
+  },
+
+  async submitSupplierDocument(data: {
+    requestId: number;
+    supplierUserId: number;
+    originalName: string;
+    mimeType: string;
+    fileData: Buffer;
+  }) {
+    const request = await sql`
+      SELECT * FROM supplier_document_requests
+      WHERE id = ${data.requestId} AND supplier_user_id = ${data.supplierUserId}
+      LIMIT 1
+    `;
+    if (!request.rows[0]) return null;
+    const result = await sql`
+      INSERT INTO supplier_document_submissions (
+        request_id, supplier_user_id, original_name, mime_type, file_data, file_size
+      ) VALUES (
+        ${data.requestId}, ${data.supplierUserId}, ${data.originalName},
+        ${data.mimeType}, decode(${data.fileData.toString('base64')}, 'base64'),
+        ${data.fileData.length}
+      ) RETURNING id, request_id, supplier_user_id, original_name, mime_type, file_size, uploaded_at
+    `;
+    await sql`
+      UPDATE supplier_document_requests
+      SET status = 'submitted', updated_at = CURRENT_TIMESTAMP
+      WHERE id = ${data.requestId}
+    `;
+    return result.rows[0];
+  },
+
+  async getSupplierDocumentSubmission(id: number) {
+    const result = await sql`
+      SELECT * FROM supplier_document_submissions WHERE id = ${id} LIMIT 1
+    `;
+    return result.rows[0] || null;
+  },
+
   async updateSupplierApplication(id: number, reviewerId: number, data: {
-    status: 'approved' | 'rejected';
+    status: 'pending' | 'approved' | 'rejected' | 'revision-requested';
     reviewNotes?: string;
   }) {
     const result = await sql`
@@ -2373,6 +2799,77 @@ export const db = {
     return result.rows[0] || null;
   },
 
+  async resubmitSupplierApplication(userId: number) {
+    const result = await sql`
+      UPDATE supplier_applications
+      SET status = 'pending',
+          reviewed_at = NULL,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ${userId}
+        AND status = 'revision-requested'
+      RETURNING *
+    `;
+    return result.rows[0] || null;
+  },
+
+  async sendStaffDirectMessage(data: {
+    senderId: number;
+    recipientId: number;
+    content: string;
+  }) {
+    const client = createClient();
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      const conversationResult = await client.query(
+        `SELECT id
+         FROM conversations
+         WHERE (user1_id = $1 AND user2_id = $2)
+            OR (user1_id = $2 AND user2_id = $1)
+         LIMIT 1`,
+        [data.senderId, data.recipientId]
+      );
+
+      let conversationId: number;
+      if (conversationResult.rows[0]) {
+        conversationId = Number(conversationResult.rows[0].id);
+        await client.query(
+          `UPDATE conversations
+           SET status = 'accepted', last_message = $2, last_message_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [conversationId, data.content.slice(0, 100)]
+        );
+      } else {
+        const created = await client.query(
+          `INSERT INTO conversations (
+             user1_id, user2_id, status, initiated_by, last_message, last_message_at
+           ) VALUES ($1, $2, 'accepted', $1, $3, CURRENT_TIMESTAMP)
+           RETURNING id`,
+          [data.senderId, data.recipientId, data.content.slice(0, 100)]
+        );
+        conversationId = Number(created.rows[0].id);
+      }
+
+      const messageResult = await client.query(
+        `INSERT INTO direct_messages (
+           conversation_id, sender_id, content, created_at, read
+         ) VALUES ($1, $2, $3, CURRENT_TIMESTAMP, false)
+         RETURNING *`,
+        [conversationId, data.senderId, data.content]
+      );
+      await client.query('COMMIT');
+      return {
+        conversationId,
+        message: messageResult.rows[0],
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
+  },
+
   // Supplier Profiles
   async createSupplierProfile(userId: number, data: {
     companyName: string;
@@ -2385,11 +2882,14 @@ export const db = {
     banner?: string;
     productCategories?: string[];
     certifications?: any[];
+    address?: string;
+    country?: string;
+    isActive?: boolean;
   }) {
     const result = await sql`
       INSERT INTO supplier_profiles (
         user_id, company_name, slug, email, description, website, phone,
-        logo, banner, product_categories, certifications
+        logo, banner, address, country, product_categories, certifications, is_active
       )
       VALUES (
         ${userId},
@@ -2401,8 +2901,11 @@ export const db = {
         ${data.phone || null},
         ${data.logo || null},
         ${data.banner || null},
+        ${data.address || null},
+        ${data.country || null},
         ${JSON.stringify(data.productCategories || [])},
-        ${JSON.stringify(data.certifications || [])}
+        ${JSON.stringify(data.certifications || [])},
+        ${data.isActive ?? true}
       )
       ON CONFLICT (user_id) DO UPDATE SET
         company_name = EXCLUDED.company_name,
@@ -2412,8 +2915,11 @@ export const db = {
         phone = EXCLUDED.phone,
         logo = EXCLUDED.logo,
         banner = EXCLUDED.banner,
+        address = EXCLUDED.address,
+        country = EXCLUDED.country,
         product_categories = EXCLUDED.product_categories,
         certifications = EXCLUDED.certifications,
+        is_active = EXCLUDED.is_active,
         updated_at = CURRENT_TIMESTAMP
       RETURNING *
     `;
@@ -2438,17 +2944,81 @@ export const db = {
     return result.rows[0] || null;
   },
 
+  async updateSupplierProfileDraft(userId: number, data: {
+    companyName?: string;
+    description?: string;
+    website?: string;
+    email?: string;
+    phone?: string;
+    address?: string;
+    country?: string;
+    productCategories?: string[];
+    certifications?: string[];
+    profileDetails: Record<string, unknown>;
+  }) {
+    const result = await sql`
+      UPDATE supplier_profiles
+      SET
+        company_name = COALESCE(${data.companyName || null}, company_name),
+        description = COALESCE(${data.description || null}, description),
+        website = COALESCE(${data.website || null}, website),
+        email = COALESCE(${data.email || null}, email),
+        phone = COALESCE(${data.phone || null}, phone),
+        address = COALESCE(${data.address || null}, address),
+        country = COALESCE(${data.country || null}, country),
+        product_categories = COALESCE(
+          ${data.productCategories ? JSON.stringify(data.productCategories) : null}::jsonb,
+          product_categories
+        ),
+        certifications = COALESCE(
+          ${data.certifications ? JSON.stringify(data.certifications) : null}::jsonb,
+          certifications
+        ),
+        profile_details = ${JSON.stringify(data.profileDetails)},
+        updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ${userId}
+      RETURNING *
+    `;
+    return result.rows[0] || null;
+  },
+
+  async recordSupplierOnboardingSeen(userId: number) {
+    const result = await sql`
+      UPDATE supplier_profiles
+      SET profile_details = COALESCE(profile_details, '{}'::jsonb) || jsonb_build_object(
+        'onboardingSeenAt', CURRENT_TIMESTAMP
+      ),
+      updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ${userId}
+      RETURNING *
+    `;
+    return result.rows[0] || null;
+  },
+
   async getAllSuppliers(limit: number = 100) {
     const result = await sql`
       SELECT sp.*, u.username, u.email, u.tier,
         (SELECT COUNT(*) FROM products WHERE supplier_id = sp.user_id) as total_products
       FROM supplier_profiles sp
       JOIN users u ON sp.user_id = u.id
-      WHERE sp.is_active = true
+      WHERE sp.is_verified = true
       ORDER BY sp.created_at DESC
       LIMIT ${limit}
     `;
     return result.rows;
+  },
+
+  async setSupplierSuspended(userId: number, suspended: boolean, reason: string) {
+    const result = await sql`
+      UPDATE supplier_profiles
+      SET is_active = ${!suspended},
+          suspension_reason = ${suspended ? reason : null},
+          suspended_at = ${suspended ? new Date().toISOString() : null},
+          updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ${userId} AND is_verified = true
+      RETURNING *
+    `;
+    return result.rows[0] || null;
   },
 
   async getSupplierByEmailAndCode(email: string, supplierCode: string) {
@@ -7076,10 +7646,23 @@ export const db = {
     targetTier?: string;
     scheduledFor?: string;
     status: string;
+    senderId?: number;
+    channel?: string;
+    targetAudience?: Record<string, unknown>;
+    requestKey?: string;
+    targetedCount?: number;
   }) {
     const result = await sql`
-      INSERT INTO email_campaigns (name, subject, content, target_tier, scheduled_for, status, created_at)
-      VALUES (${data.name}, ${data.subject}, ${data.content}, ${data.targetTier || null}, ${data.scheduledFor || null}, ${data.status}, NOW())
+      INSERT INTO email_campaigns (
+        name, subject, content, target_tier, scheduled_for, status,
+        sender_id, channel, target_audience, request_key, targeted_count, created_at
+      )
+      VALUES (
+        ${data.name}, ${data.subject}, ${data.content}, ${data.targetTier || null},
+        ${data.scheduledFor || null}, ${data.status}, ${data.senderId || null},
+        ${data.channel || 'email'}, ${JSON.stringify(data.targetAudience || {})},
+        ${data.requestKey || null}, ${data.targetedCount || 0}, NOW()
+      )
       RETURNING *
     `;
     return result.rows[0];
@@ -7093,6 +7676,9 @@ export const db = {
     scheduledFor?: string;
     status?: string;
     sentAt?: string;
+    inboxCount?: number;
+    emailCount?: number;
+    failedCount?: number;
   }) {
     const result = await sql`
       UPDATE email_campaigns
@@ -7104,11 +7690,21 @@ export const db = {
         scheduled_for = COALESCE(${updates.scheduledFor || null}, scheduled_for),
         status = COALESCE(${updates.status || null}, status),
         sent_at = COALESCE(${updates.sentAt || null}, sent_at),
+        inbox_count = COALESCE(${updates.inboxCount ?? null}, inbox_count),
+        email_count = COALESCE(${updates.emailCount ?? null}, email_count),
+        failed_count = COALESCE(${updates.failedCount ?? null}, failed_count),
         updated_at = NOW()
       WHERE id = ${id}
       RETURNING *
     `;
     return result.rows[0];
+  },
+
+  async getCampaignByRequestKey(requestKey: string) {
+    const result = await sql`
+      SELECT * FROM email_campaigns WHERE request_key = ${requestKey} LIMIT 1
+    `;
+    return result.rows[0] || null;
   },
 
   // Password Reset Tokens

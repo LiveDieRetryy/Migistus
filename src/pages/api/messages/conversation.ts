@@ -135,7 +135,7 @@ async function handleGetMessages(req: NextApiRequest, res: NextApiResponse) {
           const replySender = userMap.get(replySenderId);
           replyTo = {
             id: row.reply_to_id,
-            senderName: replySender?.username || 'Unknown',
+            senderName: replySender?.tier === 'Admin' ? 'MIGISTUS' : replySender?.username || 'Unknown',
             content: row.reply_content
           };
         }
@@ -153,8 +153,9 @@ async function handleGetMessages(req: NextApiRequest, res: NextApiResponse) {
         return {
           id: row.id.toString(),
           senderId: senderId,
-          senderName: sender?.username || 'Unknown User',
-          senderAvatar: sender?.avatar || null,
+          senderName: sender?.tier === 'Admin' ? 'MIGISTUS' : sender?.username || 'Unknown User',
+          senderAvatar: sender?.tier === 'Admin' ? '/Icons/support.png' : sender?.avatar || null,
+          isStaff: sender?.tier === 'Admin',
           content: row.content,
           createdAt: row.created_at,
           read: row.read,

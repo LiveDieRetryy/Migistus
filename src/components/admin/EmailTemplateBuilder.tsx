@@ -74,8 +74,33 @@ export default function EmailTemplateBuilder() {
         </div>
       `,
       supplierWelcome: `
-        <div style="margin: 30px 0;"><div style="font-family: 'Cinzel', serif; font-size: 14px; color: #FFD700; margin-bottom: 15px; text-transform: uppercase;">YOUR ACCESS INCLUDES</div>
-          <ul style="margin: 0; padding-left: 0; list-style: none; color: #d4d4d8;"><li style="margin-bottom: 12px; padding-left: 25px; position: relative;"><span style="position: absolute; left: 0; color: #FFD700;">✦</span><strong>Product Management</strong> - Create and manage your catalog</li><li style="padding-left: 25px; position: relative;"><span style="position: absolute; left: 0; color: #FFD700;">✦</span><strong>Order Management</strong> - Track all your sales</li></ul>
+        <div style="background: rgba(255, 215, 0, 0.08); border: 1px solid rgba(255, 215, 0, 0.2); border-radius: 8px; padding: 22px; margin: 25px 0;">
+          <strong style="color: #FFD700;">Account approved</strong>
+          <p style="color: #d4d4d8; margin: 12px 0 0;">Supplier ID: SUP-1042 (reference only). Sign in with the email and password selected during registration; MIGISTUS does not send passwords.</p>
+        </div>
+        <ol style="color: #d4d4d8; line-height: 1.7;">
+          <li>Open the pinned MIGISTUS onboarding conversation.</li>
+          <li>Review the Supplier Launch Guide.</li>
+          <li>Accept the current Supplier Agreement.</li>
+          <li>Submit your first product for approval.</li>
+        </ol>
+      `,
+      supplierApplicationReceived: `
+        <div style="background: linear-gradient(135deg, #FFD700 0%, #B8860B 100%); border-radius: 12px; padding: 30px; margin: 25px 0; text-align: center;">
+          <div style="font-size: 12px; color: rgba(0,0,0,.7); letter-spacing: 2px;">VERIFICATION CODE</div>
+          <div style="font-size: 42px; color: #000; font-weight: 700; letter-spacing: 7px; margin-top: 10px;">123456</div>
+        </div>
+        <ol style="color: #d4d4d8; line-height: 1.7;">
+          <li>Verify your email.</li>
+          <li>Sign in to the supplier portal.</li>
+          <li>Complete the profile and onboarding checklist.</li>
+          <li>Respond in your pinned MIGISTUS inbox with requested documents.</li>
+        </ol>
+      `,
+      supplierApplicationDecision: `
+        <div style="background: rgba(255, 215, 0, 0.08); border: 1px solid rgba(255, 215, 0, 0.2); border-radius: 8px; padding: 22px; margin: 25px 0;">
+          <strong style="color: #FFD700;">MIGISTUS review notes</strong>
+          <p style="color: #d4d4d8; white-space: pre-wrap;">Please provide the requested fulfillment and compliance documents, then reply in your supplier inbox.</p>
         </div>
       `,
       messageNotification: `

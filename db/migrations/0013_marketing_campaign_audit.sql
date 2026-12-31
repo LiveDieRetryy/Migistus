@@ -1,0 +1,13 @@
+ALTER TABLE email_campaigns
+  ADD COLUMN IF NOT EXISTS sender_id INTEGER REFERENCES users(id),
+  ADD COLUMN IF NOT EXISTS channel VARCHAR(20) DEFAULT 'email',
+  ADD COLUMN IF NOT EXISTS target_audience JSONB DEFAULT '{}',
+  ADD COLUMN IF NOT EXISTS request_key VARCHAR(80),
+  ADD COLUMN IF NOT EXISTS targeted_count INTEGER DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS inbox_count INTEGER DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS email_count INTEGER DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS failed_count INTEGER DEFAULT 0;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_email_campaigns_request_key
+  ON email_campaigns(request_key)
+  WHERE request_key IS NOT NULL;

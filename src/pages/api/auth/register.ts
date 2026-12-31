@@ -8,10 +8,18 @@ import { appCache as cache } from "@/lib/cache";
 import formidable from 'formidable';
 import fs from 'fs';
 import path from 'path';
+import { randomInt } from 'crypto';
 
 function generateVerificationToken(): string {
-  // Generate a 6-digit verification code
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return randomInt(100000, 1000000).toString();
+}
+
+async function generateUniqueVerificationToken(): Promise<string> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const code = generateVerificationToken();
+    if (!await db.getVerificationToken(code)) return code;
+  }
+  throw new Error('Unable to generate a unique verification code');
 }
 
 // Disable default body parser to handle FormData
@@ -204,7 +212,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   
   // Generate verification token and send email (don't block registration if it fails)
   try {
-    const verificationCode = generateVerificationToken();
+    const verificationCode = await generateUniqueVerificationToken();
     
     // Store verification token in database
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour

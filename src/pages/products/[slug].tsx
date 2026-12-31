@@ -101,6 +101,16 @@ interface Product {
   };
   faqs?: Array<{ question: string; answer: string }>;
   returnPolicy?: string;
+  colors?: Array<{
+    id: number;
+    name: string;
+    hex_color: string;
+    image_url?: string;
+    vote_weight: number;
+    vote_count: number;
+  }>;
+  colorProductionMode?: 'single' | 'multiple';
+  maxColors?: number;
   socialMetrics?: {
     likes: number;
     shares: number;
@@ -152,6 +162,7 @@ export default function ProductPage() {
   const [isWishlist, setIsWishlist] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [isLowResolutionImage, setIsLowResolutionImage] = useState(false);
+  const [selectedColorId, setSelectedColorId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'reviews' | 'chat' | 'specs' | 'shipping'>('overview');
   const [showFullDescription, setShowFullDescription] = useState(false);
   const [selectedTier, setSelectedTier] = useState<PricingTier | null>(null);
@@ -210,6 +221,12 @@ export default function ProductPage() {
   useEffect(() => {
     setIsLowResolutionImage(false);
   }, [selectedImageIndex]);
+
+  useEffect(() => {
+    if (product?.colors?.length && selectedColorId === null) {
+      setSelectedColorId(product.colors[0].id);
+    }
+  }, [product?.colors, selectedColorId]);
 
   const handleProductImageLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
     setIsLowResolutionImage(event.currentTarget.naturalWidth < 600 || event.currentTarget.naturalHeight < 600);
@@ -677,10 +694,7 @@ export default function ProductPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           productId: product.id,
-          userId: user.id,
-          tier: (user as any).tier || "Initiate",
-          value: 1,
-          timestamp: new Date().toISOString()
+          colorOptionId: selectedColorId,
         }),
       });
 
@@ -1282,6 +1296,44 @@ export default function ProductPage() {
         )}
 
         {/* MASSIVE VOTE BUTTON */}
+        {product.colors && product.colors.length > 0 && (
+          <div className="rounded-2xl border border-zinc-700 bg-zinc-900/60 p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="font-bold text-white">Choose your preferred color</h3>
+              <span className="text-xs text-zinc-500">
+                {product.colorProductionMode === 'multiple'
+                  ? `Up to ${product.maxColors || 1} colors may be produced`
+                  : 'Top color is produced'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {product.colors.map((color) => (
+                <button
+                  key={color.id}
+                  type="button"
+                  onClick={() => setSelectedColorId(color.id)}
+                  className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${
+                    selectedColorId === color.id
+                      ? 'border-blue-400 bg-blue-500/10'
+                      : 'border-zinc-700 bg-zinc-800/50 hover:border-zinc-500'
+                  }`}
+                >
+                  <span
+                    className="h-7 w-7 flex-shrink-0 rounded-full border-2 border-white/30"
+                    style={{ backgroundColor: color.hex_color }}
+                  />
+                  <span>
+                    <span className="block font-semibold text-white">{color.name}</span>
+                    <span className="text-xs text-zinc-400">
+                      {color.vote_count || 0} votes · {color.vote_weight || 0} weighted
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="relative">
           <div className="absolute inset-0 bg-gradient-to-r from-blue-500/20 to-purple-500/20 blur-2xl animate-pulse"></div>
           <button

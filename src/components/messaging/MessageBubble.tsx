@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Check, CheckCheck, Reply, Copy, Edit2, Trash2, MoreVertical, Smile } from 'lucide-react';
 import Image from 'next/image';
+import StaffWordmark from './StaffWordmark';
 
 interface MessageBubbleProps {
   message: {
@@ -8,6 +9,7 @@ interface MessageBubbleProps {
     senderId: number;
     senderName: string;
     senderAvatar?: string;
+    isStaff?: boolean;
     content: string;
     createdAt: string;
     read: boolean;
@@ -92,8 +94,10 @@ export default function MessageBubble({
       {/* Avatar */}
       {!isOwnMessage && (
         <div className={`w-8 h-8 flex-shrink-0 ${showAvatar ? 'visible' : 'invisible'}`}>
-          <div className="w-8 h-8 rounded-full bg-gradient-to-br from-yellow-400 to-orange-500 flex items-center justify-center text-white font-bold text-sm">
-            {message.senderName ? message.senderName.charAt(0).toUpperCase() : '?'}
+          <div className="w-8 h-8 overflow-hidden rounded-full bg-zinc-800 flex items-center justify-center text-white font-bold text-sm">
+            {message.senderAvatar ? (
+              <img src={message.senderAvatar} alt={message.senderName} className="h-full w-full object-cover" />
+            ) : message.senderName ? message.senderName.charAt(0).toUpperCase() : '?'}
           </div>
         </div>
       )}
@@ -123,8 +127,8 @@ export default function MessageBubble({
           >
             {/* Sender Name (for received messages in groups) */}
             {!isOwnMessage && showAvatar && (
-              <div className="text-xs font-semibold text-yellow-400 mb-1">
-                {message.senderName}
+              <div className={`text-xs font-semibold mb-1 ${message.isStaff ? 'text-yellow-400' : 'text-zinc-300'}`}>
+                {message.isStaff ? <StaffWordmark className="h-4" /> : message.senderName}
               </div>
             )}
 

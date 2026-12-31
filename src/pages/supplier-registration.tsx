@@ -1,318 +1,320 @@
-import { useState } from "react";
-import Head from "next/head";
-import Link from "next/link";
-import { useRouter } from "next/router";
+import { ChangeEvent, FormEvent, ReactNode, useState } from 'react';
+import Head from 'next/head';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+
+const initialForm = {
+  companyName: '',
+  contactPerson: '',
+  contactTitle: '',
+  email: '',
+  phone: '',
+  website: '',
+  businessType: '',
+  registrationNumber: '',
+  taxId: '',
+  yearsInBusiness: '',
+  addressLine1: '',
+  addressLine2: '',
+  city: '',
+  state: '',
+  postalCode: '',
+  country: '',
+  warehouseName: '',
+  warehouseAddress: '',
+  warehouseCity: '',
+  warehouseState: '',
+  warehousePostalCode: '',
+  warehouseCountry: '',
+  fulfillmentModel: '',
+  monthlyCapacity: '',
+  averageDispatchDays: '',
+  shippingRegions: '',
+  shippingCarriers: '',
+  expectedVolume: '',
+  productCategories: '',
+  productExamples: '',
+  minimumOrderQuantity: '',
+  leadTimeDays: '',
+  priceRange: '',
+  businessDescription: '',
+  fulfillmentProofUrl: '',
+  registrationProofUrl: '',
+  insuranceProofUrl: '',
+  certificationUrls: '',
+  complianceNotes: '',
+  termsAccepted: false,
+  password: '',
+  confirmPassword: '',
+};
+
+const inputClass = 'w-full rounded-lg border border-zinc-600 bg-zinc-950 px-3 py-2.5 text-white outline-none transition placeholder:text-zinc-500 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/20';
+
+function Field({
+  label,
+  required,
+  children,
+  hint,
+  className = '',
+}: {
+  label: string;
+  required?: boolean;
+  children: ReactNode;
+  hint?: string;
+  className?: string;
+}) {
+  return (
+    <label className={`block ${className}`}>
+      <span className="mb-2 block text-sm font-medium text-zinc-200">
+        {label}{required ? ' *' : ''}
+      </span>
+      {children}
+      {hint && <span className="mt-1.5 block text-xs leading-relaxed text-zinc-500">{hint}</span>}
+    </label>
+  );
+}
+
+function Section({ title, description, children }: {
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <fieldset className="rounded-xl border border-zinc-700 bg-black/20 p-5 md:p-6">
+      <legend className="px-2 text-lg font-semibold text-yellow-400">{title}</legend>
+      <p className="-mt-1 mb-5 text-sm text-zinc-400">{description}</p>
+      <div className="grid gap-5 md:grid-cols-2">{children}</div>
+    </fieldset>
+  );
+}
 
 export default function SupplierRegistrationPage() {
-  const [form, setForm] = useState({
-    companyName: "",
-    contactPerson: "",
-    email: "",
-    phone: "",
-    address: "",
-    productCategories: "",
-    businessDescription: "",
-    website: "",
-    yearsInBusiness: "",
-    expectedVolume: ""
-  });
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
-  const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const [form, setForm] = useState(initialForm);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+  const handleChange = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    const { name, value, type } = event.target;
+    setForm((current) => ({
+      ...current,
+      [name]: type === 'checkbox' ? (event.target as HTMLInputElement).checked : value,
+    }));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
     setLoading(true);
 
     try {
-      const res = await fetch("/api/auth/supplier-registration", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+      const response = await fetch('/api/auth/supplier-registration', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...form,
+          certificationUrls: form.certificationUrls
+            .split(/\n|,/)
+            .map((url) => url.trim())
+            .filter(Boolean),
+        }),
       });
-
-      if (res.ok) {
-        setSuccess(true);
-        setForm({
-          companyName: "",
-          contactPerson: "",
-          email: "",
-          phone: "",
-          address: "",
-          productCategories: "",
-          businessDescription: "",
-          website: "",
-          yearsInBusiness: "",
-          expectedVolume: ""
-        });
-      } else {
-        const data = await res.json();
-        setError(data.error || "Registration failed. Please try again.");
+      const data = await response.json();
+      if (!response.ok) {
+        setError(data.error || 'Registration failed. Please review the application and try again.');
+        return;
       }
-    } catch (error) {
-      setError("Network error. Please try again.");
+      await router.push({
+        pathname: '/verify-email-reminder',
+        query: {
+          email: data.email || form.email,
+          username: form.companyName,
+          supplier: '1',
+          sent: '1',
+        },
+      });
+      setForm(initialForm);
+    } catch {
+      setError('Network error. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  if (success) {
-    return (
-      <>
-        <Head>
-          <title>Application Submitted - MIGISTUS</title>
-        </Head>
-        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-zinc-950 via-zinc-900 to-black text-white px-4">
-          <div className="max-w-md w-full text-center">
-            <div className="bg-zinc-900/50 border border-green-500/20 rounded-xl p-8">
-              <div className="w-16 h-16 bg-gradient-to-r from-green-400 to-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                <span className="text-white font-bold text-2xl">✓</span>
-              </div>
-              <h1 className="text-2xl font-bold text-green-400 mb-4">Application Submitted!</h1>
-              <p className="text-gray-300 mb-6">
-                Thank you for your interest in becoming a MIGISTUS supplier. We&apos;ll review your application and get back to you within 3-5 business days.
-              </p>
-              <div className="space-y-3">
-                <Link 
-                  href="/suppliers"
-                  className="block w-full px-4 py-2 bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-400 hover:to-yellow-500 text-black font-medium rounded-lg transition-all"
-                >
-                  Back to Supplier Info
-                </Link>
-                <Link 
-                  href="/"
-                  className="block w-full px-4 py-2 bg-zinc-700 hover:bg-zinc-600 text-white font-medium rounded-lg transition-all"
-                >
-                  Go to Homepage
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      </>
-    );
-  }
+  const input = (name: keyof typeof initialForm, type = 'text', placeholder = '') => (
+    <input
+      name={name}
+      type={type}
+      value={String(form[name])}
+      onChange={handleChange}
+      className={inputClass}
+      placeholder={placeholder}
+      required={['companyName', 'contactPerson', 'email', 'phone', 'businessType', 'yearsInBusiness', 'addressLine1', 'city', 'postalCode', 'country', 'warehouseAddress', 'warehouseCity', 'warehouseCountry', 'fulfillmentModel', 'monthlyCapacity', 'averageDispatchDays', 'expectedVolume', 'productCategories', 'productExamples', 'businessDescription', 'fulfillmentProofUrl'].includes(name)}
+    />
+  );
 
   return (
     <>
       <Head>
-        <title>Supplier Registration - MIGISTUS</title>
+        <title>Supplier Application - MIGISTUS</title>
+        <meta name="description" content="Apply to become a verified MIGISTUS supplier." />
       </Head>
-      <div className="min-h-screen bg-gradient-to-br from-zinc-950 via-zinc-900 to-black text-white px-4 py-8">
-        <div className="max-w-2xl mx-auto">
-          {/* Header */}
-          <div className="text-center mb-8">
-            <h1 className="text-4xl font-bold bg-gradient-to-r from-yellow-400 to-yellow-300 bg-clip-text text-transparent mb-2">
-              Become a Supplier
-            </h1>
-            <p className="text-gray-400">Join the MIGISTUS network and reach engaged customers</p>
-          </div>
+      <main className="min-h-screen bg-[radial-gradient(circle_at_top,#27272a_0,#09090b_55%)] px-4 py-10 text-white">
+        <div className="mx-auto max-w-5xl">
+          <header className="mx-auto mb-9 max-w-3xl text-center">
+            <p className="mb-2 text-sm font-semibold uppercase tracking-[0.25em] text-yellow-500">Supplier Verification</p>
+            <h1 className="text-4xl font-bold text-white md:text-5xl">Build your supplier application</h1>
+            <p className="mt-4 text-zinc-400">
+              MIGISTUS reviews product fit, fulfillment capability, business legitimacy, and operational
+              transparency before approving new suppliers. Fields marked * are required.
+            </p>
+          </header>
 
-          {/* Registration Form */}
-          <form
-            onSubmit={handleSubmit}
-            className="bg-zinc-900/50 border border-yellow-400/20 rounded-xl p-8 shadow-lg backdrop-blur-sm"
-          >
-            <h2 className="text-2xl font-bold text-yellow-400 mb-6 text-center">Application Form</h2>
-            
-            {error && (
-              <div className="bg-red-500/20 border border-red-500/30 text-red-300 p-3 rounded-lg mb-6">
-                {error}
-              </div>
-            )}
+          <form onSubmit={handleSubmit} className="space-y-6 rounded-2xl border border-yellow-500/20 bg-zinc-900/80 p-5 shadow-2xl backdrop-blur md:p-8">
+            {error && <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-200">{error}</div>}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Company Name *
-                </label>
-                <input
-                  name="companyName"
-                  type="text"
-                  value={form.companyName}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-3 py-2 bg-zinc-800 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all"
-                  placeholder="Your Company Ltd."
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Contact Person *
-                </label>
-                <input
-                  name="contactPerson"
-                  type="text"
-                  value={form.contactPerson}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-3 py-2 bg-zinc-800 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all"
-                  placeholder="John Smith"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Email Address *
-                </label>
-                <input
-                  name="email"
-                  type="email"
-                  value={form.email}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-3 py-2 bg-zinc-800 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all"
-                  placeholder="contact@company.com"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Phone Number *
-                </label>
-                <input
-                  name="phone"
-                  type="tel"
-                  value={form.phone}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-3 py-2 bg-zinc-800 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all"
-                  placeholder="+1-555-0123"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Website
-                </label>
-                <input
-                  name="website"
-                  type="url"
-                  value={form.website}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 bg-zinc-800 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all"
-                  placeholder="https://yourcompany.com"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Years in Business *
-                </label>
-                <select
-                  name="yearsInBusiness"
-                  value={form.yearsInBusiness}
-                  onChange={handleChange}
-                  required
-                  className="w-full px-3 py-2 bg-zinc-800 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all"
-                >
-                  <option value="">Select...</option>
+            <Section title="1. Business identity" description="Tell us who owns and operates the product supply.">
+              <Field label="Legal company name" required>{input('companyName', 'text', 'Example Manufacturing LLC')}</Field>
+              <Field label="Primary contact" required>{input('contactPerson', 'text', 'Full name')}</Field>
+              <Field label="Contact title">{input('contactTitle', 'text', 'Operations Director')}</Field>
+              <Field label="Business type" required>
+                <select name="businessType" value={form.businessType} onChange={handleChange} required className={inputClass}>
+                  <option value="">Select business type</option>
+                  <option value="manufacturer">Manufacturer</option>
+                  <option value="brand-owner">Brand owner</option>
+                  <option value="authorized-distributor">Authorized distributor</option>
+                  <option value="wholesaler">Wholesaler</option>
+                  <option value="other">Other</option>
+                </select>
+              </Field>
+              <Field label="Business email" required>{input('email', 'email', 'contact@company.com')}</Field>
+              <Field label="Phone" required>{input('phone', 'tel', '+1 555 0123')}</Field>
+              <Field label="Create password" required hint="At least 8 characters. You will use this after email verification.">
+                <input name="password" type="password" minLength={8} value={form.password} onChange={handleChange} required autoComplete="new-password" className={inputClass} />
+              </Field>
+              <Field label="Confirm password" required>
+                <input name="confirmPassword" type="password" minLength={8} value={form.confirmPassword} onChange={handleChange} required autoComplete="new-password" className={inputClass} />
+              </Field>
+              <Field label="Company website">{input('website', 'url', 'https://company.com')}</Field>
+              <Field label="Years in business" required>
+                <select name="yearsInBusiness" value={form.yearsInBusiness} onChange={handleChange} required className={inputClass}>
+                  <option value="">Select range</option>
                   <option value="less-than-1">Less than 1 year</option>
-                  <option value="1-3">1-3 years</option>
-                  <option value="3-5">3-5 years</option>
-                  <option value="5-10">5-10 years</option>
+                  <option value="1-3">1–3 years</option>
+                  <option value="3-5">3–5 years</option>
+                  <option value="5-10">5–10 years</option>
                   <option value="more-than-10">More than 10 years</option>
                 </select>
-              </div>
-            </div>
+              </Field>
+              <Field label="Business registration number" hint="Registration, EIN, VAT, or equivalent business identifier.">{input('registrationNumber', 'text', 'Registration number')}</Field>
+              <Field label="Tax ID" hint="Provide the identifier used for business tax documentation.">{input('taxId', 'text', 'Tax identifier')}</Field>
+            </Section>
 
-            <div className="mt-6">
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Business Address *
-              </label>
+            <Section title="2. Business address" description="Use the registered or principal business address.">
+              <Field label="Address line 1" required className="md:col-span-2">{input('addressLine1', 'text', 'Street address')}</Field>
+              <Field label="Address line 2" className="md:col-span-2">{input('addressLine2', 'text', 'Suite, floor, or unit')}</Field>
+              <Field label="City" required>{input('city', 'text', 'City')}</Field>
+              <Field label="State / province">{input('state', 'text', 'State or province')}</Field>
+              <Field label="ZIP / postal code" required>{input('postalCode', 'text', 'Postal code')}</Field>
+              <Field label="Country" required>{input('country', 'text', 'Country')}</Field>
+            </Section>
+
+            <Section title="3. Warehouse & fulfillment" description="Explain where inventory is held and how customer orders will be shipped.">
+              <Field label="Warehouse / facility name">{input('warehouseName', 'text', 'Primary fulfillment center')}</Field>
+              <Field label="Fulfillment model" required>
+                <select name="fulfillmentModel" value={form.fulfillmentModel} onChange={handleChange} required className={inputClass}>
+                  <option value="">Select model</option>
+                  <option value="in-house">In-house fulfillment</option>
+                  <option value="3pl">Third-party logistics provider</option>
+                  <option value="hybrid">Hybrid</option>
+                  <option value="dropship">Approved dropship network</option>
+                </select>
+              </Field>
+              <Field label="Warehouse address" required className="md:col-span-2">{input('warehouseAddress', 'text', 'Street address')}</Field>
+              <Field label="Warehouse city" required>{input('warehouseCity', 'text', 'City')}</Field>
+              <Field label="Warehouse state / province">{input('warehouseState', 'text', 'State or province')}</Field>
+              <Field label="Warehouse postal code">{input('warehousePostalCode', 'text', 'Postal code')}</Field>
+              <Field label="Warehouse country" required>{input('warehouseCountry', 'text', 'Country')}</Field>
+              <Field label="Monthly unit capacity" required hint="Maximum units that can be processed in a typical month.">{input('monthlyCapacity', 'number', '1000')}</Field>
+              <Field label="Average dispatch time (days)" required>{input('averageDispatchDays', 'number', '2')}</Field>
+              <Field label="Shipping regions" hint="List countries or regions you can fulfill.">{input('shippingRegions', 'text', 'United States, Canada')}</Field>
+              <Field label="Carriers used" hint="Include 3PL name if applicable.">{input('shippingCarriers', 'text', 'UPS, FedEx, DHL')}</Field>
+            </Section>
+
+            <Section title="4. Product readiness" description="Give reviewers a realistic first view of your catalog and commercial capabilities.">
+              <Field label="Product categories" required className="md:col-span-2">{input('productCategories', 'text', 'Electronics, Home, Outdoor')}</Field>
+              <Field label="Expected monthly volume" required>
+                <select name="expectedVolume" value={form.expectedVolume} onChange={handleChange} required className={inputClass}>
+                  <option value="">Select volume</option>
+                  <option value="1-100">1–100 units</option>
+                  <option value="101-1000">101–1,000 units</option>
+                  <option value="1001-10000">1,001–10,000 units</option>
+                  <option value="10000+">10,000+ units</option>
+                </select>
+              </Field>
+              <Field label="Typical production lead time (days)">{input('leadTimeDays', 'number', '30')}</Field>
+              <Field label="Minimum order quantity">{input('minimumOrderQuantity', 'number', '100')}</Field>
+              <Field label="Typical wholesale price range">{input('priceRange', 'text', '$25–$150')}</Field>
+              <Field label="Sample products" required className="md:col-span-2" hint="Include product names, SKUs, catalog links, or a short explanation of your first 1–3 proposed products.">
+                <textarea name="productExamples" value={form.productExamples} onChange={handleChange} required rows={4} className={inputClass} placeholder="Product name, SKU, expected price, and catalog URL..." />
+              </Field>
+              <Field label="Business overview" required className="md:col-span-2">
+                <textarea name="businessDescription" value={form.businessDescription} onChange={handleChange} required rows={5} className={inputClass} placeholder="Describe your company, manufacturing or sourcing process, quality controls, and why your products fit MIGISTUS..." />
+              </Field>
+            </Section>
+
+            <Section title="5. Verification documents" description="Share view-only HTTPS links to documents. Do not include account passwords or private customer information.">
+              <Field label="Proof of fulfillment" required className="md:col-span-2" hint="Required: warehouse photo, 3PL agreement, fulfillment report, or carrier/order evidence.">
+                {input('fulfillmentProofUrl', 'url', 'https://...')}
+              </Field>
+              <Field label="Business registration document URL">{input('registrationProofUrl', 'url', 'https://...')}</Field>
+              <Field label="Liability / product insurance URL">{input('insuranceProofUrl', 'url', 'https://...')}</Field>
+              <Field label="Certification URLs" className="md:col-span-2" hint="One HTTPS URL per line for safety, quality, authenticity, or compliance certificates.">
+                <textarea name="certificationUrls" value={form.certificationUrls} onChange={handleChange} rows={3} className={inputClass} placeholder="https://certificate-one...&#10;https://certificate-two..." />
+              </Field>
+              <Field label="Compliance notes" className="md:col-span-2">
+                <textarea name="complianceNotes" value={form.complianceNotes} onChange={handleChange} rows={3} className={inputClass} placeholder="List relevant standards, recalls, restrictions, warranty terms, or other review notes." />
+              </Field>
+            </Section>
+
+            <label className="flex items-start gap-3 rounded-lg border border-zinc-700 bg-black/20 p-4 text-sm text-zinc-300">
               <input
-                name="address"
-                type="text"
-                value={form.address}
+                name="termsAccepted"
+                type="checkbox"
+                checked={form.termsAccepted}
                 onChange={handleChange}
                 required
-                className="w-full px-3 py-2 bg-zinc-800 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all"
-                placeholder="123 Business Street, City, State, Country"
+                className="mt-0.5 h-4 w-4 accent-yellow-500"
               />
-            </div>
+              <span>
+                I confirm this information is accurate, the supplied links may be reviewed by MIGISTUS,
+                and the applying business owns or is authorized to sell and fulfill these products.
+              </span>
+            </label>
 
-            <div className="mt-6">
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Product Categories *
-              </label>
-              <input
-                name="productCategories"
-                type="text"
-                value={form.productCategories}
-                onChange={handleChange}
-                required
-                className="w-full px-3 py-2 bg-zinc-800 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all"
-                placeholder="Electronics, Home & Garden, Sports, etc."
-              />
-            </div>
-
-            <div className="mt-6">
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Expected Monthly Volume *
-              </label>
-              <select
-                name="expectedVolume"
-                value={form.expectedVolume}
-                onChange={handleChange}
-                required
-                className="w-full px-3 py-2 bg-zinc-800 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all"
-              >
-                <option value="">Select expected volume...</option>
-                <option value="small">Small (1-100 units)</option>
-                <option value="medium">Medium (100-1000 units)</option>
-                <option value="large">Large (1000+ units)</option>
-                <option value="enterprise">Enterprise (10,000+ units)</option>
-              </select>
-            </div>
-
-            <div className="mt-6">
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Business Description *
-              </label>
-              <textarea
-                name="businessDescription"
-                value={form.businessDescription}
-                onChange={handleChange}
-                required
-                rows={4}
-                className="w-full px-3 py-2 bg-zinc-800 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all"
-                placeholder="Tell us about your business, products, and why you'd like to partner with MIGISTUS..."
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full mt-8 bg-gradient-to-r from-yellow-500 to-yellow-600 hover:from-yellow-400 hover:to-yellow-500 disabled:from-gray-600 disabled:to-gray-700 text-black font-bold py-3 rounded-lg transition-all transform hover:scale-105 disabled:scale-100 disabled:cursor-not-allowed"
-            >
-              {loading ? "Submitting Application..." : "Submit Application"}
+            <button type="submit" disabled={loading} className="w-full rounded-lg bg-yellow-500 py-3.5 font-bold text-black transition hover:bg-yellow-400 disabled:cursor-not-allowed disabled:opacity-60">
+              {loading ? 'Submitting detailed application…' : 'Submit Supplier Application'}
             </button>
           </form>
 
-          {/* Footer Links */}
-          <div className="mt-6 text-center space-y-3">
-            <div className="text-gray-400 text-sm">
-              Already have an account?{" "}
-              <Link href="/supplier-login" className="text-yellow-400 hover:text-yellow-300 underline transition-colors">
-                Login here
-              </Link>
-            </div>
-            <div className="text-gray-400 text-sm">
-              Back to{" "}
-              <Link href="/suppliers" className="text-yellow-400 hover:text-yellow-300 underline transition-colors">
-                supplier information
-              </Link>
-            </div>
-          </div>
+          <footer className="mt-6 text-center text-sm text-zinc-400">
+            Already approved? <Link href="/supplier-login" className="font-medium text-yellow-400 hover:text-yellow-300">Log in to the supplier portal</Link>
+          </footer>
         </div>
-      </div>
+      </main>
+      <style jsx global>{`
+        html { color-scheme: dark; }
+        input:-webkit-autofill,
+        input:-webkit-autofill:hover,
+        input:-webkit-autofill:focus,
+        textarea:-webkit-autofill,
+        select:-webkit-autofill {
+          -webkit-text-fill-color: #fff !important;
+          -webkit-box-shadow: 0 0 0 1000px #09090b inset !important;
+          transition: background-color 9999s ease-out;
+          caret-color: #fff;
+        }
+      `}</style>
     </>
   );
 }

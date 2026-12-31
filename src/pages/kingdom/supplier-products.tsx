@@ -48,6 +48,13 @@ export default function KingdomSupplierProducts() {
   };
   const handleProductAction = async (productId: string, action: 'approve' | 'reject' | 'add-to-voting') => {
     try {
+      const reviewNotes = window.prompt(
+        action === 'reject'
+          ? 'What should the supplier revise before resubmitting?'
+          : 'Optional note for the supplier:',
+        ''
+      );
+      if (reviewNotes === null) return;
       let newStatus: 'pending' | 'approved' | 'rejected' | 'voting' = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'voting';
       
       const response = await fetch('/api/supplier/products', {
@@ -56,6 +63,7 @@ export default function KingdomSupplierProducts() {
         body: JSON.stringify({ 
           productId, 
           status: newStatus,
+          reviewNotes,
           votingStats: action === 'add-to-voting' ? { upvotes: 0, downvotes: 0, totalVotes: 0 } : undefined
         })
       });

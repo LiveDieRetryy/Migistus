@@ -3,6 +3,8 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import LiveProductEditor from '@/components/admin/LiveProductEditor';
+import SupplierAgreementModal from '@/components/supplier/SupplierAgreementModal';
+import SupplierOnboardingModal from '@/components/supplier/SupplierOnboardingModal';
 
 interface SupplierStats {
   totalProducts: number;
@@ -26,6 +28,17 @@ export default function SupplierDashboard() {
   });
   const [showProductEditor, setShowProductEditor] = useState(false);
   const [statsError, setStatsError] = useState('');
+  const [products, setProducts] = useState<any[]>([]);
+  const [orders, setOrders] = useState<any[]>([]);
+  const [approvalStatus, setApprovalStatus] = useState<'approved' | 'pending-review' | 'pending' | 'rejected' | 'revision-requested' | 'suspended'>('pending-review');
+  const [suspensionReason, setSuspensionReason] = useState('');
+  const [applicationReviewNotes, setApplicationReviewNotes] = useState('');
+  const [unreadMessages, setUnreadMessages] = useState(0);
+  const [operationalAccess, setOperationalAccess] = useState(false);
+  const [termsVersion, setTermsVersion] = useState('2026-01-01');
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [onboardingChecklist, setOnboardingChecklist] = useState<Array<{ id: string; label: string; complete: boolean }>>([]);
+  const [documentRequests, setDocumentRequests] = useState<any[]>([]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -57,33 +70,57 @@ export default function SupplierDashboard() {
     try {
       setStatsError('');
       // Load real supplier data from products API
-      const response = await fetch('/api/products');
+      const response = await fetch('/api/supplier/products', {
+        credentials: 'include',
+      });
       if (response.ok) {
         const data = await response.json();
         const allProducts = data.products || [];
+        setProducts(allProducts);
+        setApprovalStatus(data.approvalStatus === 'approved' ? 'approved' : 'pending-review');
         
-        // Filter products by this supplier (you can enhance this with actual supplier ID)
-        const supplierProducts = allProducts.filter((product: any) => 
-          product.submittedBy === 'supplier' || 
-          product.supplier?.name === supplierName ||
-          product.status === 'pending-review'
-        );
-        
-        // Calculate real stats
-        const activeDrops = supplierProducts.filter((p: any) => p.status === 'live').length;
-        const totalSales = supplierProducts.reduce((sum: number, p: any) => sum + ((p.pledges || 0) * (p.price || 0)), 0);
-        const pendingOrders = supplierProducts.filter((p: any) => p.status === 'pending-review').length;
+        const totals = data.totals || {};
         
         setStats({
-          totalProducts: supplierProducts.length,
-          activeDrops,
-          totalSales,
-          pendingOrders,
+          totalProducts: totals.totalProducts || 0,
+          activeDrops: totals.activeDrops || 0,
+          totalSales: totals.totalPledges || 0,
+          pendingOrders: totals.pendingReview || 0,
           rating: 4.8, // Could be calculated from reviews
-          monthlyRevenue: Math.round(totalSales * 0.1) // 10% monthly estimate
+          monthlyRevenue: Number(totals.estimatedRevenue || 0)
         });
       } else {
         throw new Error('Failed to load supplier stats');
+      }
+      const profileResponse = await fetch('/api/supplier/profile', { credentials: 'include' });
+      if (profileResponse.ok) {
+        const profileData = await profileResponse.json();
+        setApprovalStatus(profileData.approvalStatus || 'pending-review');
+        setApplicationReviewNotes(profileData.reviewNotes || '');
+        setSuspensionReason(profileData.suspensionReason || '');
+        setOperationalAccess(Boolean(profileData.operationalAccess));
+        setTermsVersion(profileData.termsVersion || '2026-01-01');
+        setShowOnboarding(!profileData.onboardingSeenAt);
+        setOnboardingChecklist(profileData.checklist || []);
+      }
+
+      const orderResponse = await fetch('/api/supplier/orders', { credentials: 'include' });
+      if (orderResponse.ok) {
+        const orderData = await orderResponse.json();
+        setOrders(orderData.orders || []);
+      }
+      const messageResponse = await fetch('/api/messages/conversations', { credentials: 'include' });
+      if (messageResponse.ok) {
+        const messageData = await messageResponse.json();
+        setUnreadMessages((messageData.conversations || []).reduce(
+          (total: number, conversation: any) => total + Number(conversation.unreadCount || 0),
+          0
+        ));
+      }
+      const documentResponse = await fetch('/api/supplier/documents', { credentials: 'include' });
+      if (documentResponse.ok) {
+        const documentData = await documentResponse.json();
+        setDocumentRequests(documentData.requests || []);
       }
     } catch (error) {
       console.error('Failed to load supplier stats:', error);
@@ -154,6 +191,23 @@ export default function SupplierDashboard() {
       </Head>
 
       <div className="min-h-screen bg-gradient-to-br from-zinc-950 via-zinc-900 to-black">
+        {showOnboarding && approvalStatus !== 'rejected' && !operationalAccess && (
+          <SupplierOnboardingModal
+            checklist={onboardingChecklist}
+            unreadMessages={unreadMessages}
+            onDismiss={() => setShowOnboarding(false)}
+          />
+        )}
+        {approvalStatus === 'approved' && !operationalAccess && (
+          <SupplierAgreementModal
+            termsVersion={termsVersion}
+            onAccepted={() => {
+              setOperationalAccess(true);
+              loadSupplierStats();
+            }}
+            onError={setStatsError}
+          />
+        )}
         {/* Header */}
         <header className="bg-zinc-900/50 border-b border-yellow-500/20 p-4">
           <div className="max-w-7xl mx-auto flex items-center justify-between">
@@ -209,6 +263,51 @@ export default function SupplierDashboard() {
                 <div className="w-12 h-12 bg-gradient-to-r from-yellow-400 to-yellow-600 rounded-lg flex items-center justify-center">
                   <span className="text-black font-bold text-xl">🔥</span>
                 </div>
+
+                {documentRequests.length > 0 && (
+                  <div className="mb-8 rounded-lg border border-blue-500/20 bg-zinc-900/50 p-6">
+                    <h3 className="text-xl font-bold text-white">Requested Documents</h3>
+                    <p className="mt-1 text-sm text-zinc-400">Documents are stored privately and only MIGISTUS reviewers can download them.</p>
+                    <div className="mt-4 space-y-3">
+                      {documentRequests.map((request) => (
+                        <div key={request.id} className="rounded-lg border border-zinc-700 bg-zinc-800/50 p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <div className="font-semibold text-white">{request.title}</div>
+                              <div className="mt-1 text-sm text-zinc-400">{request.description}</div>
+                              <div className="mt-1 text-xs uppercase text-blue-300">{request.status}</div>
+                            </div>
+                            <label className="cursor-pointer rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">
+                              Upload Document
+                              <input
+                                type="file"
+                                accept=".pdf,image/jpeg,image/png,image/webp"
+                                className="hidden"
+                                onChange={async (event) => {
+                                  const file = event.target.files?.[0];
+                                  if (!file) return;
+                                  const body = new FormData();
+                                  body.append('requestId', String(request.id));
+                                  body.append('document', file);
+                                  const upload = await fetch('/api/supplier/documents', { method: 'POST', body });
+                                  const data = await upload.json();
+                                  if (upload.ok) loadSupplierStats();
+                                  else setStatsError(data.error || 'Document upload failed');
+                                  event.target.value = '';
+                                }}
+                              />
+                            </label>
+                          </div>
+                          {request.submissions?.length > 0 && (
+                            <div className="mt-3 text-xs text-green-300">
+                              Latest: {request.submissions[0].originalName}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div>
                   <p className="text-gray-400 text-sm">Active Drops</p>
                   <p className="text-2xl font-bold text-white">{stats.activeDrops}</p>
@@ -264,15 +363,80 @@ export default function SupplierDashboard() {
               </div>
             </div>
           </div>          {/* Quick Actions */}
+          {approvalStatus !== 'approved' && (
+            <div className="mt-6 rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-5">
+              <h3 className={`font-semibold ${approvalStatus === 'rejected' ? 'text-red-300' : 'text-yellow-300'}`}>
+                {approvalStatus === 'rejected'
+                  ? 'Your application was not approved'
+                  : approvalStatus === 'suspended'
+                    ? 'Your supplier account is suspended'
+                  : approvalStatus === 'revision-requested'
+                    ? 'MIGISTUS requested application revisions'
+                    : 'Your application is under MIGISTUS review'}
+              </h3>
+              <p className="mt-2 text-sm text-zinc-300">
+                {approvalStatus === 'suspended'
+                  ? suspensionReason || 'Contact MIGISTUS staff through your inbox for suspension details.'
+                  : 'Your supplier profile is not public, and product submission remains locked until MIGISTUS staff approves you.'}
+              </p>
+              {applicationReviewNotes && (
+                <div className="mt-3 rounded-lg border border-zinc-700 bg-black/20 p-3 text-sm text-zinc-200">
+                  <strong className="block text-zinc-400">MIGISTUS review notes</strong>
+                  <span className="mt-1 block whitespace-pre-wrap">{applicationReviewNotes}</span>
+                </div>
+              )}
+              <Link href="/supplier-settings" className="mt-4 inline-block rounded-lg bg-yellow-500 px-4 py-2 font-semibold text-black hover:bg-yellow-400">
+                {approvalStatus === 'revision-requested' ? 'Update Requested Information' : 'Complete Private Profile'}
+              </Link>
+              {approvalStatus === 'revision-requested' && (
+                <button
+                  type="button"
+                  className="ml-3 mt-4 inline-block rounded-lg bg-green-600 px-4 py-2 font-semibold text-white hover:bg-green-500"
+                  onClick={async () => {
+                    const response = await fetch('/api/supplier/profile', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ action: 'resubmit' }),
+                    });
+                    if (response.ok) loadSupplierStats();
+                    else {
+                      const data = await response.json();
+                      setStatsError(data.error || 'Failed to resubmit application');
+                    }
+                  }}
+                >
+                  Resubmit for Review
+                </button>
+              )}
+            </div>
+          )}
           <div className="bg-zinc-900/50 border border-yellow-500/20 rounded-lg p-6">
             <h3 className="text-xl font-bold text-white mb-4">Quick Actions</h3>
+            <div className="mb-4 flex flex-wrap gap-3">
+              <Link href="/messages" className="relative rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-2 font-semibold text-blue-300 hover:bg-blue-500/20">
+                Supplier Inbox
+                {unreadMessages > 0 && (
+                  <span className="ml-2 rounded-full bg-red-500 px-2 py-0.5 text-xs text-white">{unreadMessages}</span>
+                )}
+              </Link>
+              <Link href="/supplier-guide" className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-2 font-semibold text-yellow-300 hover:bg-yellow-500/20">
+                Supplier Launch Guide
+              </Link>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <button 
                 onClick={() => setShowProductEditor(true)}
-                className="p-4 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-500 hover:to-green-600 text-white rounded-lg transition-all transform hover:scale-105"
+                disabled={!operationalAccess}
+                className="p-4 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-500 hover:to-green-600 disabled:cursor-not-allowed disabled:from-zinc-700 disabled:to-zinc-700 disabled:opacity-60 text-white rounded-lg transition-all transform hover:scale-105 disabled:scale-100"
               >
                 <div className="text-2xl mb-2">�️</div>
-                <div className="font-medium">Add Product For Review</div>
+                <div className="font-medium">
+                  {operationalAccess
+                    ? 'Add Product For Review'
+                    : approvalStatus === 'approved'
+                      ? 'Accept Supplier Agreement First'
+                      : 'Available After MIGISTUS Approval'}
+                </div>
               </button>              <button className="p-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-500 hover:to-blue-600 text-white rounded-lg transition-all transform hover:scale-105">
                 <Link href="/supplier-portal" className="block">
                   <div className="text-2xl mb-2">📦</div>
@@ -301,28 +465,92 @@ export default function SupplierDashboard() {
 
           {/* Recent Activity */}
           <div className="mt-8 bg-zinc-900/50 border border-yellow-500/20 rounded-lg p-6">
-            <h3 className="text-xl font-bold text-white mb-4">Recent Activity</h3>
+            <h3 className="text-xl font-bold text-white mb-4">Product Performance</h3>
             <div className="space-y-3">
-              <div className="flex items-center justify-between p-3 bg-zinc-800/50 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                  <span className="text-white">New order received for Wireless Headphones</span>
+              {products.length === 0 ? (
+                <p className="text-gray-400">Submit your first product to begin tracking demand.</p>
+              ) : products.map((product) => (
+                <div key={product.id} className="rounded-lg border border-zinc-700 bg-zinc-800/50 p-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <div className="font-semibold text-white">{product.name}</div>
+                      <div className="mt-1 text-xs uppercase tracking-wide text-yellow-400">
+                        {product.stage} · {product.status}
+                      </div>
+
+                      <div className="mt-8 rounded-lg border border-yellow-500/20 bg-zinc-900/50 p-6">
+                        <h3 className="mb-4 text-xl font-bold text-white">Fulfillment Queue</h3>
+                        {orders.length === 0 ? (
+                          <p className="text-gray-400">No paid supplier orders yet.</p>
+                        ) : (
+                          <div className="space-y-3">
+                            {orders.slice(0, 10).map((order) => (
+                              <div key={order.id} className="flex items-center justify-between rounded-lg bg-zinc-800/50 p-4">
+                                <div>
+                                  <div className="font-semibold text-white">{order.order_number}</div>
+                                  <div className="text-sm text-zinc-400">
+                                    {order.items?.reduce((sum: number, item: any) => sum + Number(item.quantity || 0), 0)} units
+                                  </div>
+                                </div>
+                                <div className="text-right">
+                                  <div className="text-sm font-medium text-yellow-400">{order.payment_status}</div>
+                                  <div className="text-xs text-zinc-500">{order.status}</div>
+                                  <button
+                                    type="button"
+                                    className="mt-2 rounded bg-yellow-500/20 px-3 py-1 text-xs text-yellow-300"
+                                    onClick={async () => {
+                                      const trackingNumber = window.prompt('Tracking number', order.tracking_number || '');
+                                      if (trackingNumber === null) return;
+                                      const status = window.prompt('Status: processing, shipped, or delivered', order.status);
+                                      if (!status || !['processing', 'shipped', 'delivered'].includes(status)) return;
+                                      const response = await fetch('/api/supplier/orders', {
+                                        method: 'PUT',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ orderId: order.id, status, trackingNumber }),
+                                      });
+                                      if (response.ok) loadSupplierStats();
+                                    }}
+                                  >
+                                    Update fulfillment
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      {product.review_notes && (
+                        <div className="mt-2 text-sm text-zinc-300">Admin feedback: {product.review_notes}</div>
+                      )}
+                      {product.reviewed_at && (
+                        <div className="mt-1 text-xs text-zinc-500">
+                          Reviewed {new Date(product.reviewed_at).toLocaleString()}
+                        </div>
+                      )}
+                      {product.timeline?.length > 0 && (
+                        <div className="mt-2 text-xs text-zinc-500">
+                          Last stage: {product.timeline[0].to_stage || product.timeline[0].stage}
+                        </div>
+                      )}
+                    </div>
+                    <div className="text-right text-sm text-zinc-400">
+                      <div>{product.metrics?.weightedVotes || 0} weighted votes</div>
+                      <div>{product.metrics?.totalPledges || 0} pledges</div>
+                      <div>${Number(product.metrics?.estimatedRevenue || 0).toLocaleString()} est. revenue</div>
+                    </div>
+                  </div>
+                  {product.colors?.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {product.colors.map((color: any) => (
+                        <span key={color.id} className="inline-flex items-center gap-2 rounded-full border border-zinc-600 px-3 py-1 text-xs text-zinc-300">
+                          <span className="h-3 w-3 rounded-full" style={{ backgroundColor: color.hex_color }} />
+                          {color.name}: {color.vote_weight || 0}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <span className="text-gray-400 text-sm">2 hours ago</span>
-              </div>
-              <div className="flex items-center justify-between p-3 bg-zinc-800/50 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                  <span className="text-white">Product "Smart Watch Pro" updated</span>
-                </div>
-                <span className="text-gray-400 text-sm">1 day ago</span>
-              </div>
-              <div className="flex items-center justify-between p-3 bg-zinc-800/50 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <div className="w-2 h-2 bg-yellow-500 rounded-full"></div>
-                  <span className="text-white">Live drop "Gaming Setup" completed</span>                </div>
-                <span className="text-gray-400 text-sm">3 days ago</span>
-              </div>
+              ))}
             </div>
           </div>
         </div>

@@ -16,6 +16,14 @@ export default function VerifyEmail() {
   const [password, setPassword] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
+  const email = typeof router.query.email === 'string' ? router.query.email : '';
+
+  useEffect(() => {
+    if (typeof router.query.code === 'string') {
+      setVerificationCode(router.query.code.replace(/\D/g, '').slice(0, 6));
+    }
+    if (email) setUsername(email);
+  }, [router.query.code, email]);
 
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,7 +37,7 @@ export default function VerifyEmail() {
     setMessage('');
 
     try {
-      const response = await fetch(`/api/auth/verify-email?code=${verificationCode}`);
+      const response = await fetch(`/api/auth/verify-email?code=${verificationCode}&email=${encodeURIComponent(email)}`);
       const data = await response.json();
 
       console.log('Verification response:', { status: response.status, ok: response.ok, data });
@@ -54,6 +62,26 @@ export default function VerifyEmail() {
     setLoginError('');
 
     try {
+      if (router.query.supplier === '1') {
+        const response = await fetch('/api/auth/supplier-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: username, password }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Login failed');
+        setUser({
+          id: data.supplier.userId,
+          username: data.supplier.name,
+          email: data.supplier.email,
+          tier: 'Supplier',
+          sessionId: `supplier-${data.supplier.userId}`,
+        } as any);
+        setIsAuthenticated(true);
+        router.push('/supplier-dashboard');
+        return;
+      }
+
       const response = await authAPI.login({ email: username, password });
       
       // Update auth context

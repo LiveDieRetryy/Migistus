@@ -8,7 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 
 export default function VerifyEmailReminder() {
   const router = useRouter();
-  const { email, username } = router.query;
+  const { email, username, supplier, sent } = router.query;
   const { setUser, setIsAuthenticated } = useAuth();
   const [resending, setResending] = useState(false);
   const [message, setMessage] = useState('');
@@ -26,11 +26,15 @@ export default function VerifyEmailReminder() {
 
   // Automatically send verification email on mount
   useEffect(() => {
-    if (email && !initialSent) {
+    if (email && !initialSent && sent !== '1') {
       setInitialSent(true);
       handleResendEmail();
     }
-  }, [email, initialSent]);
+  }, [email, initialSent, sent]);
+
+  useEffect(() => {
+    if (typeof email === 'string') setLoginUsername(email);
+  }, [email]);
 
   // Countdown timer for resend button
   useEffect(() => {
@@ -84,7 +88,7 @@ export default function VerifyEmailReminder() {
     setMessage('');
 
     try {
-      const response = await fetch(`/api/auth/verify-email?code=${verificationCode}`);
+      const response = await fetch(`/api/auth/verify-email?code=${verificationCode}&email=${encodeURIComponent(String(email || ''))}`);
       const data = await response.json();
 
       if (response.ok) {
@@ -106,6 +110,27 @@ export default function VerifyEmailReminder() {
     setLoginError('');
 
     try {
+      if (supplier === '1') {
+        const supplierResponse = await fetch('/api/auth/supplier-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: loginUsername, password: loginPassword }),
+        });
+        const data = await supplierResponse.json();
+        if (!supplierResponse.ok) throw new Error(data.error || 'Login failed');
+
+        setUser({
+          id: data.supplier.userId,
+          username: data.supplier.name,
+          email: data.supplier.email,
+          tier: 'Supplier',
+          sessionId: `supplier-${data.supplier.userId}`,
+        } as any);
+        setIsAuthenticated(true);
+        router.push('/supplier-dashboard');
+        return;
+      }
+
       const response = await authAPI.login({ email: loginUsername, password: loginPassword });
       
       setUser({ ...response.user, sessionId: `client-${response.user.id}` });
@@ -283,7 +308,7 @@ export default function VerifyEmailReminder() {
                     disabled={loggingIn}
                     className="w-full bg-gradient-to-r from-[#B8860B] to-[#FFD700] hover:from-[#FFD700] hover:to-[#B8860B] text-black font-bold py-3 px-4 rounded-lg transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {loggingIn ? 'Signing In...' : '🎮 Sign In & Start Exploring'}
+                    {loggingIn ? 'Signing In...' : supplier === '1' ? 'Sign In to Supplier Portal' : '🎮 Sign In & Start Exploring'}
                   </button>
                 </form>
               </>

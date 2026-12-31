@@ -50,9 +50,23 @@ const TEMPLATE_REGISTRY: Record<string, EmailTemplate> = {
   supplierWelcome: {
     id: 'supplierWelcome',
     name: 'Supplier Welcome',
-    subject: 'Welcome to MIGISTUS Supplier Portal',
-    description: 'Sent when supplier application is approved',
+    subject: 'Your MIGISTUS Supplier Application Is Approved',
+    description: 'Sent after staff approval; directs suppliers to accept the Supplier Agreement before product submission',
     variables: ['supplierName', 'supplierId', 'loginUrl'],
+  },
+  supplierApplicationReceived: {
+    id: 'supplierApplicationReceived',
+    name: 'Supplier Application Received',
+    subject: 'Complete Your MIGISTUS Supplier Application Review',
+    description: 'Welcomes new applicants, provides email verification, and explains the sign-in, profile, inbox, document, and approval steps',
+    variables: ['companyName', 'verificationCode', 'verificationUrl', 'expiryMinutes'],
+  },
+  supplierApplicationDecision: {
+    id: 'supplierApplicationDecision',
+    name: 'Supplier Application Decision',
+    subject: 'Update on Your MIGISTUS Supplier Application',
+    description: 'Sent for rejection or revision requests and includes staff review notes',
+    variables: ['supplierName', 'decision', 'reviewNotes', 'dashboardUrl'],
   },
   messageNotification: {
     id: 'messageNotification',

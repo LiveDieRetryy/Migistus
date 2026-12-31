@@ -36,6 +36,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!content || content.trim().length === 0) {
       return res.status(400).json({ error: 'Message content is required' });
     }
+    if (content.length > 5000) {
+      return res.status(400).json({ error: 'Message is too long' });
+    }
 
     let finalConversationId = conversationId;
     let conversationStatus = 'accepted'; // Default status
@@ -54,9 +57,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       } else {
         // Check if recipient follows sender back
         const recipientFollowsSender = await checkIfFollowing(recipientId, userId);
+        const recipient = await db.getUserById(Number(recipientId));
+        if (!recipient) {
+          return res.status(404).json({ error: 'Recipient not found' });
+        }
         
-        // If recipient doesn't follow sender, conversation is pending
-        conversationStatus = recipientFollowsSender ? 'accepted' : 'pending';
+        const isMIGISTUSStaff = session.tier === 'Admin';
+        const isApprovedSupplier = recipient.tier === 'Supplier'
+          && Boolean((await db.getSupplierProfileByUserId(Number(recipientId)))?.is_active);
+        conversationStatus = recipientFollowsSender || isMIGISTUSStaff || isApprovedSupplier
+          ? 'accepted'
+          : 'pending';
         
         console.log(`[send] Creating NEW conversation:`);
         console.log(`  - Sender: ${userId}`);
@@ -155,8 +166,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       id: message.rows[0].id,
       conversationId: finalConversationId.toString(),
       senderId: userId,
-      senderName: session.username || 'Unknown',
-      senderAvatar: null,
+      senderName: session.tier === 'Admin' ? 'MIGISTUS' : session.username || 'Unknown',
+      senderAvatar: session.tier === 'Admin' ? '/Icons/support.png' : null,
+      isStaff: session.tier === 'Admin',
       content: message.rows[0].content,
       createdAt: message.rows[0].created_at,
       read: false,

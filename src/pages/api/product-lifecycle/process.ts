@@ -36,6 +36,7 @@ const processProductLifecycle = async (products: any[], config: any) => {
           daysSinceStageEntered >= 7 &&
           now.getDay() === 5
         ) {
+          await db.selectProductionColors(product.id);
           await db.updateProductStage(product.id, "coming-soon", now.toISOString());
           promotions.push({
             productId: product.id,

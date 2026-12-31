@@ -42,7 +42,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(429).json({ error: 'Too many votes. Please try again later.' });
       }
 
-      const { productId } = req.body;
+      const { productId, colorOptionId } = req.body;
 
       if (!productId) {
         return res.status(400).json({ error: 'Valid productId is required' });
@@ -60,12 +60,32 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         ? Math.min(configuredValue, 4)
         : 1;
 
+      const colorId = colorOptionId === undefined ? null : Number(colorOptionId);
+      if (colorId !== null) {
+        if (!Number.isInteger(colorId) || colorId <= 0) {
+          return res.status(400).json({ error: 'Invalid color option' });
+        }
+        const colors = await db.getProductColors(Number(productId));
+        if (!colors.some((color) => Number(color.id) === colorId)) {
+          return res.status(400).json({ error: 'Color option does not belong to this product' });
+        }
+      }
+
       const vote = await productStorage.createVote({
         productId,
         userId: session.userId,
         tier: session.tier,
         value
       });
+
+      if (colorId !== null) {
+        await db.castProductColorVote({
+          productId: Number(productId),
+          userId: session.userId,
+          colorOptionId: colorId,
+          voteWeight: value,
+        });
+      }
       return res.status(201).json(vote);
     }
 

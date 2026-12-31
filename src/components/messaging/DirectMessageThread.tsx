@@ -7,6 +7,7 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
 import MessageBubble from './MessageBubble';
 import TypingIndicator from './TypingIndicator';
+import StaffWordmark from './StaffWordmark';
 
 // Dynamically import emoji picker to avoid SSR issues
 const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
@@ -16,6 +17,7 @@ interface Message {
   senderId: number;
   senderName: string;
   senderAvatar?: string;
+  isStaff?: boolean;
   content: string;
   createdAt: string;
   read: boolean;
@@ -44,6 +46,7 @@ interface DirectMessageThreadProps {
   otherUserId: number;
   otherUserName: string;
   otherUserAvatar?: string;
+  isStaff?: boolean;
   onConversationCreated?: () => void;
   onBack?: () => void;
 }
@@ -53,6 +56,7 @@ export default function DirectMessageThread({
   otherUserId,
   otherUserName,
   otherUserAvatar,
+  isStaff,
   onConversationCreated,
   onBack
 }: DirectMessageThreadProps) {
@@ -450,7 +454,9 @@ export default function DirectMessageThread({
         </div>
         
         <div className="flex-1 min-w-0">
-          <h3 className="font-semibold text-white truncate">{otherUserName || 'Unknown User'}</h3>
+          <h3 className={`font-semibold truncate ${isStaff ? 'text-yellow-400' : 'text-white'}`}>
+            {isStaff ? <StaffWordmark /> : otherUserName || 'Unknown User'}
+          </h3>
           {isUserOnline(otherUserId) && (
             <p className="text-xs text-green-400">● Online</p>
           )}

@@ -125,16 +125,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           return {
             id: row.id.toString(),
             otherUserId: otherUserId,
-            otherUserName: user?.username || 'Unknown User',
-            otherUserAvatar: user?.avatar || null,
+            otherUserName: user?.tier === 'Admin' ? 'MIGISTUS' : user?.username || 'Unknown User',
+            otherUserAvatar: user?.tier === 'Admin' ? '/Icons/support.png' : user?.avatar || null,
+            isStaff: user?.tier === 'Admin',
             lastMessage: row.last_message || '',
             lastMessageAt: row.last_message_at,
             unreadCount: parseInt(row.unread_count) || 0,
+            pinnedUntilRead: user?.tier === 'Admin' && parseInt(row.unread_count) > 0,
             status: row.status || 'accepted',
             initiatedBy: row.initiated_by
           };
         })
         .filter(conv => conv.lastMessage) // Only show conversations with at least one message
+        .sort((a, b) =>
+          Number(Boolean(b.pinnedUntilRead)) - Number(Boolean(a.pinnedUntilRead))
+          || new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
+        )
     });
   } catch (error) {
     console.error('Error fetching conversations:', error);

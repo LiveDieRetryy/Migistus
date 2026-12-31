@@ -167,11 +167,19 @@ export default function SupplierSettings() {
 
   const loadSupplierProfile = async (supplierId: string, supplierName: string) => {
     try {
-      // Try to load from localStorage first
-      const savedProfile = localStorage.getItem(`supplierProfile_${supplierId}`);
-      if (savedProfile) {
-        setSupplierProfile(JSON.parse(savedProfile));
-      } else {
+      const response = await fetch('/api/supplier/profile', { credentials: 'include' });
+      if (response.ok) {
+        const data = await response.json();
+        if (data.profile?.profile_details) {
+          setSupplierProfile({
+            ...data.profile.profile_details,
+            id: String(data.profile.user_id),
+          });
+          return;
+        }
+      }
+
+      {
         // Initialize with basic info
         setSupplierProfile(prev => ({
           ...prev,
@@ -201,8 +209,16 @@ export default function SupplierSettings() {
         return;
       }
 
-      // Save to localStorage for now (can be replaced with API call)
-      localStorage.setItem(`supplierProfile_${supplierProfile.id}`, JSON.stringify(supplierProfile));
+      const response = await fetch('/api/supplier/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ profile: supplierProfile }),
+      });
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Failed to save supplier profile');
+      }
       
       // Update the supplier name in main storage if changed
       if (supplierProfile.name) {

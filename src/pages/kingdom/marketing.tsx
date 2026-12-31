@@ -9,7 +9,8 @@ interface EmailCampaign {
   subject: string;
   content: string;
   recipients: string;
-  status: 'draft' | 'scheduled' | 'sent';
+  name: string;
+  status: 'draft' | 'scheduled' | 'sending' | 'completed' | 'sent';
   createdAt: string;
   sentAt?: string;
   scheduledFor?: string;
@@ -34,10 +35,15 @@ export default function KingdomMarketing() {
     avgOpenRate: 0
   });
   const [newCampaign, setNewCampaign] = useState({
+    name: '',
     subject: '',
     content: '',
-    recipients: 'all'
+    recipients: 'all',
+    channel: 'inbox',
   });
+  const [sending, setSending] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [lastDelivery, setLastDelivery] = useState('');
   const [showCreateForm, setShowCreateForm] = useState(false);
 
   useEffect(() => {
@@ -51,14 +57,21 @@ export default function KingdomMarketing() {
       const usersResponse = await fetch('/api/admin/stats/users');
       const usersData = await usersResponse.json();
 
-      // Load campaigns from localStorage
-      const campaignsData = JSON.parse(localStorage.getItem('marketing_campaigns') || '[]');
+      const campaignsResponse = await fetch('/api/marketing/campaigns');
+      const campaignsPayload = campaignsResponse.ok ? await campaignsResponse.json() : { campaigns: [] };
+      const campaignsData = (campaignsPayload.campaigns || []).map((campaign: any) => ({
+        ...campaign,
+        id: String(campaign.id),
+        recipients: campaign.target_tier || 'All users',
+        createdAt: campaign.created_at,
+        sentAt: campaign.sent_at,
+      }));
       setCampaigns(campaignsData);
 
       setStats({
         optedInUsers: usersData.optedInMarketing || 0,
         totalCampaigns: campaignsData.length,
-        campaignsSent: campaignsData.filter((c: EmailCampaign) => c.status === 'sent').length,
+        campaignsSent: campaignsData.filter((c: EmailCampaign) => c.status === 'sent' || c.status === 'completed').length,
         avgOpenRate: 0.15 // Mock data
       });
     } catch (error) {
@@ -66,43 +79,66 @@ export default function KingdomMarketing() {
     }
   };
 
-  const handleCreateCampaign = () => {
-    if (!newCampaign.subject || !newCampaign.content) return;
-
-    const campaign: EmailCampaign = {
-      id: Date.now().toString(),
-      subject: newCampaign.subject,
-      content: newCampaign.content,
-      recipients: newCampaign.recipients,
-      status: 'draft',
-      createdAt: new Date().toISOString()
-    };
-
-    const updatedCampaigns = [...campaigns, campaign];
-    setCampaigns(updatedCampaigns);
-    localStorage.setItem('marketing_campaigns', JSON.stringify(updatedCampaigns));
-
-    setNewCampaign({ subject: '', content: '', recipients: 'all' });
-    setShowCreateForm(false);
-    loadMarketingData();
-  };
-
-  const handleSendCampaign = (campaignId: string) => {
-    const updatedCampaigns = campaigns.map(campaign => 
-      campaign.id === campaignId 
-        ? { ...campaign, status: 'sent' as const, sentAt: new Date().toISOString() }
-        : campaign
-    );
-    setCampaigns(updatedCampaigns);
-    localStorage.setItem('marketing_campaigns', JSON.stringify(updatedCampaigns));
-    loadMarketingData();
-  };
-
-  const handleDeleteCampaign = (campaignId: string) => {
-    const updatedCampaigns = campaigns.filter(campaign => campaign.id !== campaignId);
-    setCampaigns(updatedCampaigns);
-    localStorage.setItem('marketing_campaigns', JSON.stringify(updatedCampaigns));
-    loadMarketingData();
+  const handleCreateCampaign = async () => {
+    if (!newCampaign.name || !newCampaign.subject || !newCampaign.content || !confirmed || sending) return;
+    setSending(true);
+    setLastDelivery('');
+    try {
+      const previewResponse = await fetch('/api/marketing/campaigns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: newCampaign.name,
+          subject: newCampaign.subject,
+          content: newCampaign.content,
+          channel: newCampaign.channel,
+          targetAudience: { type: newCampaign.recipients === 'all' || newCampaign.recipients === 'marketing_optin' ? newCampaign.recipients : 'specific_tiers', tiers: newCampaign.recipients === 'all' || newCampaign.recipients === 'marketing_optin' ? [] : [newCampaign.recipients] },
+          previewOnly: true,
+          sendImmediately: true,
+        }),
+      });
+      const previewData = await previewResponse.json();
+      if (!previewResponse.ok) throw new Error(previewData.error || 'Failed to preview audience');
+      const approved = window.confirm(
+        `Send this campaign to ${previewData.preview.recipientCount} users?\nInbox recipients: ${previewData.preview.inboxRecipients}\nEmail recipients: ${previewData.preview.emailRecipients}`
+      );
+      if (!approved) return;
+      const tierAudience = ['Initiate', 'Guild', 'MIGISTUS', 'Supplier'].includes(newCampaign.recipients)
+        ? 'specific_tiers'
+        : newCampaign.recipients;
+      const response = await fetch('/api/marketing/campaigns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: newCampaign.name,
+          subject: newCampaign.subject,
+          content: newCampaign.content,
+          channel: newCampaign.channel,
+          targetAudience: {
+            type: tierAudience,
+            tiers: tierAudience === 'specific_tiers' ? [newCampaign.recipients] : [],
+          },
+          sendImmediately: true,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'Campaign failed');
+      }
+      if (data.delivery) {
+        setLastDelivery(
+          `Delivered to ${data.delivery.targeted} users: ${data.delivery.inbox} inbox messages, ${data.delivery.emailQueued} opted-in emails queued.`
+        );
+      }
+      setNewCampaign({ name: '', subject: '', content: '', recipients: 'all', channel: 'inbox' });
+      setConfirmed(false);
+      setShowCreateForm(false);
+      await loadMarketingData();
+    } catch (error) {
+      setLastDelivery(error instanceof Error ? error.message : 'Campaign failed');
+    } finally {
+      setSending(false);
+    }
   };
 
   if (loading) {
@@ -122,7 +158,7 @@ export default function KingdomMarketing() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-[#FFD700] mb-2">📧 Royal Marketing</h1>
-          <p className="text-zinc-400">Communicate with your subjects through email campaigns and templates</p>
+          <p className="text-zinc-400">Send staff announcements through user inboxes and opted-in email.</p>
         </div>
 
         {/* Tab Navigation */}
@@ -187,6 +223,21 @@ export default function KingdomMarketing() {
           <div className="bg-zinc-900 border border-yellow-500 rounded-lg p-6 mb-8">
             <h3 className="text-xl font-semibold text-yellow-400 mb-4">Create Email Campaign</h3>
             <div className="space-y-4">
+              {lastDelivery && (
+                <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-3 text-sm text-yellow-200">
+                  {lastDelivery}
+                </div>
+              )}
+              <div>
+                <label className="block text-sm font-medium text-zinc-300 mb-2">Campaign Name</label>
+                <input
+                  type="text"
+                  value={newCampaign.name}
+                  onChange={(e) => setNewCampaign({...newCampaign, name: e.target.value})}
+                  className="w-full px-3 py-2 border border-zinc-600 rounded-md bg-zinc-800 text-white"
+                  placeholder="Internal campaign name"
+                />
+              </div>
               <div>
                 <label className="block text-sm font-medium text-zinc-300 mb-2">Subject</label>
                 <input
@@ -194,7 +245,7 @@ export default function KingdomMarketing() {
                   value={newCampaign.subject}
                   onChange={(e) => setNewCampaign({...newCampaign, subject: e.target.value})}
                   className="w-full px-3 py-2 border border-zinc-600 rounded-md bg-zinc-800 text-white"
-                  placeholder="Campaign subject..."
+                  placeholder="Message title or email subject..."
                 />
               </div>
               <div>
@@ -204,7 +255,7 @@ export default function KingdomMarketing() {
                   onChange={(e) => setNewCampaign({...newCampaign, content: e.target.value})}
                   rows={6}
                   className="w-full px-3 py-2 border border-zinc-600 rounded-md bg-zinc-800 text-white"
-                  placeholder="Email content..."
+                  placeholder="Message content. Tokens: {{firstName}}, {{username}}, {{tier}}"
                 />
               </div>
               <div>
@@ -214,18 +265,42 @@ export default function KingdomMarketing() {
                   onChange={(e) => setNewCampaign({...newCampaign, recipients: e.target.value})}
                   className="w-full px-3 py-2 border border-zinc-600 rounded-md bg-zinc-800 text-white"
                 >
-                  <option value="all">All Opted-In Users</option>
-                  <option value="initiate">Initiate Members</option>
-                  <option value="guild">Guild Members</option>
-                  <option value="migistus">MIGISTUS Members</option>
+                  <option value="all">All Active Users</option>
+                  <option value="marketing_optin">Email Opted-In Users</option>
+                  <option value="Initiate">Initiate Members</option>
+                  <option value="Guild">Guild Members</option>
+                  <option value="MIGISTUS">MIGISTUS Members</option>
+                  <option value="Supplier">Suppliers</option>
                 </select>
               </div>
+              <div>
+                <label className="block text-sm font-medium text-zinc-300 mb-2">Delivery Channel</label>
+                <select
+                  value={newCampaign.channel}
+                  onChange={(e) => setNewCampaign({...newCampaign, channel: e.target.value})}
+                  className="w-full px-3 py-2 border border-zinc-600 rounded-md bg-zinc-800 text-white"
+                >
+                  <option value="inbox">In-App Inbox (all targeted users)</option>
+                  <option value="email">Email (opted-in users only)</option>
+                  <option value="both">Inbox + Opted-In Email</option>
+                </select>
+              </div>
+              <label className="flex items-start gap-3 rounded-lg border border-zinc-700 bg-black/20 p-3 text-sm text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(event) => setConfirmed(event.target.checked)}
+                  className="mt-0.5 accent-yellow-500"
+                />
+                I confirmed the audience and channel. In-app messages reach every targeted active user; emails are sent only to marketing opt-ins.
+              </label>
               <div className="flex space-x-4">
                 <button
                   onClick={handleCreateCampaign}
-                  className="bg-yellow-600 hover:bg-yellow-700 text-black px-6 py-2 rounded-lg transition"
+                  disabled={!confirmed || sending}
+                  className="bg-yellow-600 hover:bg-yellow-700 disabled:opacity-50 text-black px-6 py-2 rounded-lg transition"
                 >
-                  Create Campaign
+                  {sending ? 'Sending Campaign...' : 'Send Campaign Now'}
                 </button>
                 <button
                   onClick={() => setShowCreateForm(false)}
@@ -275,20 +350,6 @@ export default function KingdomMarketing() {
                       </div>
                     </div>
                     <div className="flex space-x-2">
-                      {campaign.status === 'draft' && (
-                        <button
-                          onClick={() => handleSendCampaign(campaign.id)}
-                          className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm transition"
-                        >
-                          Send Now
-                        </button>
-                      )}
-                      <button
-                        onClick={() => handleDeleteCampaign(campaign.id)}
-                        className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm transition"
-                      >
-                        Delete
-                      </button>
                     </div>
                   </div>
                   <div className="mt-3 text-zinc-300 text-sm bg-zinc-800 p-3 rounded border">

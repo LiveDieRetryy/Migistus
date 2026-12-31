@@ -2,7 +2,6 @@ import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { sendEmail, emailTemplates } from '@/lib/email';
 import { requireAdmin } from '@/lib/session';
-import crypto from 'crypto';
 
 interface SupplierApplication {
   id: string;
@@ -68,14 +67,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!session) return;
 
     try {
-      const { applicationId, action } = req.body;
+      const { applicationId, action, reviewNotes } = req.body;
 
       if (!applicationId || !action) {
         return res.status(400).json({ error: 'Application ID and action are required' });
       }
 
-      if (action !== 'approve' && action !== 'reject') {
-        return res.status(400).json({ error: 'Action must be "approve" or "reject"' });
+      if (!['approve', 'reject', 'request-revision'].includes(action)) {
+        return res.status(400).json({ error: 'Invalid supplier application action' });
       }
 
       const appId = parseInt(applicationId);
@@ -86,44 +85,82 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       if (action === 'approve') {
-        // Generate temporary password and supplier code
-        const temporaryPassword = crypto.randomBytes(18).toString('base64url');
-        // 1. Create user account with 'Supplier' tier
-        const newUser = await db.createUser({
-          username: application.company_name.toLowerCase().replace(/\\s+/g, '_'),
-          email: application.email,
-          password: temporaryPassword,
-          tier: 'Supplier',
-          firstName: application.contact_person.split(' ')[0] || application.contact_person,
-          lastName: application.contact_person.split(' ').slice(1).join(' ') || ''
-        });
-
-        if (!newUser) {
-          return res.status(500).json({ error: 'Failed to create user account' });
+        const supplierUser = await db.getUser(application.email);
+        if (!supplierUser || supplierUser.tier !== 'Supplier') {
+          return res.status(409).json({ error: 'Supplier account is missing or invalid' });
+        }
+        if (supplierUser.email_verified !== true) {
+          return res.status(409).json({
+            error: 'The supplier must verify their email before the application can be approved.',
+          });
         }
 
-        // 2. Update application status to approved
-        await db.updateSupplierApplication(appId, newUser.id, {
+        await db.updateSupplierApplication(appId, session.userId, {
           status: 'approved',
-          reviewNotes: 'Application approved and account created'
+          reviewNotes: reviewNotes || 'Application approved and account created'
         });
 
-        // 3. Create supplier profile
-        await db.createSupplierProfile(newUser.id, {
+        await db.createSupplierProfile(supplierUser.id, {
           companyName: application.company_name,
           slug: application.company_name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
           email: application.email,
           phone: application.phone,
           website: application.website || undefined,
-          description: application.business_description || undefined,
-          productCategories: application.product_categories ? application.product_categories.split(',').map((c: string) => c.trim()) : []
+          description: application.description || undefined,
+          address: [
+            application.address_line_1,
+            application.address_line_2,
+            application.city,
+            application.state,
+            application.postal_code,
+          ].filter(Boolean).join(', '),
+          country: application.country || undefined,
+          isActive: true,
+          productCategories: Array.isArray(application.product_categories)
+            ? application.product_categories
+            : application.product_categories
+              ? String(application.product_categories).split(',').map((c: string) => c.trim())
+              : []
+        });
+        await db.activateSupplierProfile(supplierUser.id);
+        const guideUrl = `${process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || 'https://www.migistus.com'}/supplier-guide`;
+        const onboardingMessage = [
+          'Welcome to the MIGISTUS Supplier Network — your application has been approved.',
+          '',
+          'Your Supplier Launch Guide is ready:',
+          guideUrl,
+          '',
+          'First steps:',
+          '1. Complete and review your supplier profile.',
+          '2. Open “Add Product For Review” from the supplier dashboard.',
+          '3. Submit complete images, specifications, pricing, MOQ, capacity, lead time, policy, and color details.',
+          '4. Respond to reviewer notes before a product can enter Voting.',
+          '',
+          'Your product stays private until MIGISTUS staff approves it. Reply here if you need onboarding help.',
+        ].join('\n');
+        const onboardingDelivery = await db.sendStaffDirectMessage({
+          senderId: session.userId,
+          recipientId: Number(supplierUser.id),
+          content: onboardingMessage,
+        });
+        await db.createNotification({
+          userId: Number(supplierUser.id),
+          type: 'product_launch',
+          title: 'Your supplier launch guide has arrived',
+          message: 'MIGISTUS sent your onboarding guide and product submission instructions to your inbox.',
+          actionUrl: `/messages?conversation=${onboardingDelivery.conversationId}`,
+          actionText: 'Open guide',
+          metadata: {
+            conversationId: onboardingDelivery.conversationId,
+            guideUrl,
+          },
+          priority: 'high',
         });
 
-        // 4. Send welcome email with luxury template
         const emailSent = await sendSupplierWelcomeEmail(
           application.email,
           application.company_name,
-          newUser.id.toString()
+          supplierUser.id.toString()
         );
 
         if (!emailSent) {
@@ -132,25 +169,60 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
         return res.status(200).json({
           success: true,
-          message: 'Application approved and supplier account created',
+          message: 'Application approved and supplier profile published',
           supplier: {
-            id: newUser.id,
-            email: newUser.email,
-            username: newUser.username,
+            id: supplierUser.id,
+            email: supplierUser.email,
+            username: supplierUser.username,
             emailSent
           }
         });
 
       } else {
-        // Reject application
-        await db.updateSupplierApplication(appId, 0, {
-          status: 'rejected',
-          reviewNotes: 'Application rejected by admin'
+        const status = action === 'reject' ? 'rejected' : 'revision-requested';
+        const notes = String(reviewNotes || '').trim();
+        if (!notes) {
+          return res.status(400).json({ error: 'Review notes are required' });
+        }
+
+        await db.updateSupplierApplication(appId, session.userId, {
+          status,
+          reviewNotes: notes
+        });
+
+        const notification = await db.createNotification({
+          userId: Number(application.user_id),
+          type: 'product_launch',
+          title: action === 'reject'
+            ? 'Supplier application decision'
+            : 'Supplier application revisions requested',
+          message: notes,
+          actionUrl: '/supplier-dashboard',
+          actionText: action === 'reject' ? 'View decision' : 'Review requested changes',
+          metadata: { applicationId: application.id, status },
+          priority: 'high',
+        });
+        const decisionTemplate = emailTemplates.supplierApplicationDecision(
+          application.company_name,
+          status,
+          notes,
+          `${process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || 'https://www.migistus.com'}/supplier-dashboard`
+        );
+        await db.queueEmail({
+          recipientEmail: application.email,
+          recipientName: application.company_name,
+          subject: decisionTemplate.subject,
+          textContent: decisionTemplate.text,
+          htmlContent: decisionTemplate.html,
+          priority: 'high',
         });
 
         return res.status(200).json({
           success: true,
-          message: 'Application rejected'
+          message: action === 'reject'
+            ? 'Application rejected and supplier notified'
+            : 'Revision request sent to supplier',
+          notificationId: notification.id,
         });
       }
 

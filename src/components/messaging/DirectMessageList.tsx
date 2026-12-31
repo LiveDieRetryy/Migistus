@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useSocket } from '@/hooks/useSocket';
 import { useOnlineUsers } from '@/hooks/useOnlineUsers';
 import { MessageCircle, Search, X, UserPlus, Users, Check, XCircle } from 'lucide-react';
+import StaffWordmark from './StaffWordmark';
 
 interface Conversation {
   id: string;
@@ -15,6 +16,8 @@ interface Conversation {
   unreadCount: number;
   online?: boolean;
   status?: string;
+  isStaff?: boolean;
+  pinnedUntilRead?: boolean;
   initiatedBy?: number;
 }
 
@@ -136,7 +139,10 @@ export default function DirectMessageList({
             ...conv,
             lastMessage: message.content,
             lastMessageAt: message.createdAt,
-            unreadCount: message.senderId !== user?.id ? conv.unreadCount + 1 : conv.unreadCount
+            unreadCount: message.senderId !== user?.id ? conv.unreadCount + 1 : conv.unreadCount,
+            pinnedUntilRead: message.senderId !== user?.id && (conv.isStaff || message.isStaff)
+              ? true
+              : conv.pinnedUntilRead,
           });
         }
         
@@ -154,6 +160,9 @@ export default function DirectMessageList({
   // Filter conversations and following by search
   const filteredConversations = conversations.filter(conv =>
     conv.otherUserName?.toLowerCase().includes(searchQuery.toLowerCase())
+  ).sort((a, b) =>
+    Number(Boolean(b.pinnedUntilRead)) - Number(Boolean(a.pinnedUntilRead))
+    || new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
   );
 
   const filteredFollowing = following.filter(person =>
@@ -372,7 +381,9 @@ export default function DirectMessageList({
                     {/* Content */}
                     <div className="flex-1 min-w-0">
                       <h3 className="font-semibold text-white truncate mb-1">
-                        {request.otherUserName}
+                        <span className={request.isStaff ? 'text-yellow-400' : 'text-white'}>
+                          {request.otherUserName}
+                        </span>
                       </h3>
                       <p className="text-sm text-gray-400 truncate mb-3">
                         {request.lastMessage}
@@ -475,9 +486,18 @@ export default function DirectMessageList({
               {filteredConversations.map((conversation) => (
                 <button
                   key={conversation.id}
-                  onClick={() => onSelectConversation?.(conversation.id)}
+                  onClick={() => {
+                    setConversations((current) => current.map((item) =>
+                      item.id === conversation.id
+                        ? { ...item, unreadCount: 0, pinnedUntilRead: false }
+                        : item
+                    ));
+                    onSelectConversation?.(conversation.id);
+                  }}
                   className={`w-full p-4 flex items-start gap-3 hover:bg-zinc-800/50 transition-colors ${
                     selectedConversationId === conversation.id ? 'bg-zinc-800/50' : ''
+                  } ${
+                    conversation.pinnedUntilRead ? 'border-l-2 border-yellow-400 bg-yellow-500/5' : ''
                   }`}
                 >
                   {/* Avatar */}
@@ -502,8 +522,12 @@ export default function DirectMessageList({
                   {/* Content */}
                   <div className="flex-1 min-w-0 text-left">
                     <div className="flex items-baseline justify-between mb-1">
-                      <h3 className="font-semibold text-white truncate">
-                        {conversation.otherUserName}
+                      <h3 className="font-semibold truncate">
+                        {conversation.isStaff ? (
+                          <StaffWordmark className="py-0.5" />
+                        ) : (
+                          <span className="text-white">{conversation.otherUserName}</span>
+                        )}
                       </h3>
                       <span className="text-xs text-gray-400 ml-2 flex-shrink-0">
                         {formatTime(conversation.lastMessageAt)}
@@ -519,6 +543,9 @@ export default function DirectMessageList({
                     <div className="flex-shrink-0 w-6 h-6 rounded-full bg-yellow-400 text-black text-xs font-bold flex items-center justify-center">
                       {conversation.unreadCount > 9 ? '9+' : conversation.unreadCount}
                     </div>
+                  )}
+                  {conversation.pinnedUntilRead && (
+                    <span className="sr-only">Pinned unread staff message</span>
                   )}
                 </button>
               ))}

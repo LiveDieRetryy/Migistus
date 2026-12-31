@@ -294,6 +294,45 @@ export const emailTemplates = {
     `, 'Verify Your Account'),
   }),
 
+  supplierApplicationReceived: (
+    companyName: string,
+    verificationCode: string,
+    verificationUrl: string,
+    expiryMinutes: number = 60
+  ) => ({
+    subject: 'Your MIGISTUS Supplier Application Is Under Review',
+    text: `${companyName}, welcome to MIGISTUS. Your supplier application has been received. To progress your application: 1) Verify your email with code ${verificationCode} within ${expiryMinutes} minutes at ${verificationUrl}; 2) Sign in to the supplier portal; 3) Complete your private profile and onboarding checklist; 4) Open the pinned MIGISTUS staff conversation in your inbox and provide any requested business, warehouse, fulfillment, or compliance documents; 5) Reply to staff questions. Submitting the registration form alone does not complete the review. Your profile and product tools remain locked until MIGISTUS staff approves the application. After approval, you must accept the final Supplier Agreement before submitting products.`,
+    html: luxuryEmailWrapper(`
+      <h2 style="font-family: 'Cinzel', serif; color: #FFD700; font-size: 22px; margin: 0 0 20px;">
+        Application Received
+      </h2>
+      <p style="font-size: 16px; line-height: 1.8; color: #d4d4d8;">
+        Welcome, ${escapeHtml(companyName)}. Your supplier application has been received and is now under review by MIGISTUS staff.
+      </p>
+      <div style="background: rgba(255, 215, 0, 0.08); border: 1px solid rgba(255, 215, 0, 0.2); border-radius: 10px; padding: 22px; margin: 24px 0;">
+        <h3 style="color: #FFD700; margin: 0 0 10px;">Verify your email</h3>
+        <p style="color: #d4d4d8; margin: 0 0 18px;">Use this code within ${expiryMinutes} minutes:</p>
+        <div style="font-size: 38px; font-weight: 700; letter-spacing: 8px; color: #FFD700; text-align: center;">${verificationCode}</div>
+      </div>
+      <div style="background: rgba(0, 0, 0, 0.28); border-radius: 10px; padding: 22px; margin: 24px 0;">
+        <h3 style="color: #FFD700; margin: 0 0 14px;">Complete these steps to progress your application</h3>
+        <ol style="margin: 0; padding-left: 22px; color: #d4d4d8; line-height: 1.7;">
+          <li>Verify your email using the code above.</li>
+          <li>Sign in to the supplier portal with the password you created.</li>
+          <li>Complete your private supplier profile and onboarding checklist.</li>
+          <li>Open your pinned MIGISTUS staff conversation and provide any requested business, warehouse, fulfillment, or compliance documents.</li>
+          <li>Reply to staff questions so the review can continue.</li>
+        </ol>
+      </div>
+      <p style="font-size: 15px; line-height: 1.8; color: #d4d4d8;">
+        Submitting the registration form alone does not complete review. Your profile and product tools remain locked until MIGISTUS staff approves your application. After approval, you will receive the final Supplier Agreement, which must be accepted before product submission is enabled.
+      </p>
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="${verificationUrl}" style="display: inline-block; background: #FFD700; color: #000; padding: 14px 24px; border-radius: 8px; font-weight: 700; text-decoration: none;">Verify Email</a>
+      </div>
+    `, 'Supplier Application Under Review'),
+  }),
+
   passwordReset: (username: string, resetUrl: string, expiryMinutes: number = 60) => ({
     subject: 'Reset Your MIGISTUS Password',
     text: `Hi ${username},\n\nYou requested to reset your password. Click the link below:\n\n${resetUrl}\n\nThis link expires in ${expiryMinutes} minutes.\n\nIf you didn't request this, please ignore this email.\n\nBest regards,\nThe MIGISTUS Team`,
@@ -492,24 +531,27 @@ export const emailTemplates = {
   }),
 
   supplierWelcome: (supplierName: string, supplierId: string, loginUrl: string) => ({
-    subject: 'Welcome to MIGISTUS Supplier Portal',
-    text: `Welcome ${supplierName}!\n\nYour supplier application has been approved!\n\nSupplier ID: ${supplierId}\nLogin: ${loginUrl}\n\nBest regards,\nThe MIGISTUS Team`,
+    subject: 'Your MIGISTUS Supplier Application Is Approved',
+    text: `Welcome ${supplierName}.\n\nYour supplier application has been approved. Supplier ID: ${supplierId} (reference only).\n\nUse the email address and password you created during registration to sign in: ${loginUrl}. For security, MIGISTUS will never email your password.\n\nNext steps: sign in, open your pinned MIGISTUS inbox conversation, review the Supplier Launch Guide, accept the current Supplier Agreement, and then submit your first product for review.`,
     html: luxuryEmailWrapper(`
       <h2 style="font-family: 'Cinzel', serif; color: #FFD700; font-size: 22px; margin: 0 0 25px 0; font-weight: 600;">
         Welcome to Our Supplier Network
       </h2>
 
       <p style="font-size: 16px; line-height: 1.8; color: #d4d4d8; margin: 0 0 20px 0;">
-        Congratulations! Your application to become a MIGISTUS supplier has been approved. You now have exclusive access to our supplier portal to manage your products, track sales, and reach thousands of community members.
+        Congratulations! Your application to become a MIGISTUS supplier has been approved. Sign in with the email address and password you created during registration.
       </p>
 
       <!-- Supplier Info -->
       <div style="background: linear-gradient(135deg, rgba(255, 215, 0, 0.08) 0%, rgba(184, 134, 11, 0.04) 100%); border: 1px solid rgba(255, 215, 0, 0.2); border-radius: 12px; padding: 25px; margin: 25px 0;">
-        <div style="font-size: 13px; color: #a1a1aa; margin-bottom: 15px;">Your Supplier Credentials:</div>
+        <div style="font-size: 13px; color: #a1a1aa; margin-bottom: 15px;">Account Reference</div>
         <div style="background: rgba(0, 0, 0, 0.3); border-left: 3px solid #FFD700; padding: 15px; border-radius: 6px;">
           <div style="font-family: 'Courier New', monospace; color: #FFD700; font-size: 14px; font-weight: 700;">
             Supplier ID: ${supplierId}
           </div>
+          <p style="font-size: 13px; color: #a1a1aa; margin: -10px 0 25px;">
+            This Supplier ID is for support and account reference only. MIGISTUS will never email your password.
+          </p>
         </div>
       </div>
 
@@ -544,9 +586,10 @@ export const emailTemplates = {
           Getting Started
         </h3>
         <ol style="margin: 0; padding-left: 20px; color: #d4d4d8;">
-          <li style="margin-bottom: 10px; font-size: 14px;">Log in to your supplier portal</li>
-          <li style="margin-bottom: 10px; font-size: 14px;">Complete your company profile</li>
-          <li style="margin-bottom: 0; font-size: 14px;">Add your first products to the marketplace</li>
+          <li style="margin-bottom: 10px; font-size: 14px;">Sign in with your existing email and password</li>
+          <li style="margin-bottom: 10px; font-size: 14px;">Open the pinned MIGISTUS onboarding message in your inbox</li>
+          <li style="margin-bottom: 10px; font-size: 14px;">Read the Supplier Launch Guide and accept the Supplier Agreement</li>
+          <li style="margin-bottom: 0; font-size: 14px;">Submit your first product for MIGISTUS review</li>
         </ol>
       </div>
 
@@ -577,6 +620,40 @@ export const emailTemplates = {
         Welcome to the MIGISTUS supplier network. We're excited to partner with you in serving our thriving community of members.
       </p>
     `, 'Welcome to MIGISTUS'),
+  }),
+
+  supplierApplicationDecision: (
+    supplierName: string,
+    decision: 'rejected' | 'revision-requested',
+    reviewNotes: string,
+    dashboardUrl: string
+  ) => ({
+    subject: decision === 'rejected'
+      ? 'Update on Your MIGISTUS Supplier Application'
+      : 'MIGISTUS Supplier Application: Revisions Requested',
+    text: `${supplierName},\n\n${decision === 'rejected' ? 'Your supplier application was not approved at this time.' : 'MIGISTUS staff requested revisions to your supplier application.'}\n\nReview notes:\n${reviewNotes}\n\nSign in to review the full details: ${dashboardUrl}`,
+    html: luxuryEmailWrapper(`
+      <h2 style="font-family: 'Cinzel', serif; color: #FFD700; font-size: 22px; margin: 0 0 20px;">
+        ${decision === 'rejected' ? 'Application Decision' : 'Revisions Requested'}
+      </h2>
+      <p style="font-size: 16px; line-height: 1.8; color: #d4d4d8;">
+        ${escapeHtml(supplierName)}, ${decision === 'rejected'
+          ? 'your supplier application was not approved at this time.'
+          : 'MIGISTUS staff reviewed your application and needs additional information before approval.'}
+      </p>
+      <div style="background: rgba(255, 215, 0, 0.08); border: 1px solid rgba(255, 215, 0, 0.2); border-radius: 8px; padding: 20px; margin: 24px 0; white-space: pre-wrap; color: #e4e4e7;">
+        <strong style="color: #FFD700;">Review notes</strong><br/><br/>
+        ${escapeHtml(reviewNotes)}
+      </div>
+      <p style="font-size: 14px; color: #d4d4d8;">
+        Sign in to review the notes${decision === 'revision-requested' ? ', update your supplier profile, and resubmit for review' : ''}.
+      </p>
+      <p style="text-align: center; margin-top: 28px;">
+        <a href="${dashboardUrl}" style="display: inline-block; background: #FFD700; color: #000; padding: 14px 24px; border-radius: 8px; font-weight: 700; text-decoration: none;">
+          Open Supplier Portal
+        </a>
+      </p>
+    `, 'Supplier Application Update'),
   }),
 
   messageNotification: (username: string, senderName: string, messagePreview: string, messagesUrl: string) => ({
