@@ -149,6 +149,7 @@ export default function ProductPage() {
   const [hasVoted, setHasVoted] = useState(false);
   const [isWishlist, setIsWishlist] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [isLowResolutionImage, setIsLowResolutionImage] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'reviews' | 'chat' | 'specs' | 'shipping'>('overview');
   const [showFullDescription, setShowFullDescription] = useState(false);
   const [selectedTier, setSelectedTier] = useState<PricingTier | null>(null);
@@ -203,6 +204,14 @@ export default function ProductPage() {
       fetchProduct();
     }
   }, [slug]);
+
+  useEffect(() => {
+    setIsLowResolutionImage(false);
+  }, [selectedImageIndex]);
+
+  const handleProductImageLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    setIsLowResolutionImage(event.currentTarget.naturalWidth < 600 || event.currentTarget.naturalHeight < 600);
+  };
   
   // Track product view when product data is loaded
   useEffect(() => {
@@ -568,7 +577,7 @@ export default function ProductPage() {
     
     try {
       setChatLoading(true);
-      const response = await fetch(`/api/products/chat/${product.id}?limit=50`);
+      const response = await fetch(`/api/chat/${product.id}?limit=50`);
       if (response.ok) {
         const data = await response.json();
         setLiveMessages(data);
@@ -585,7 +594,7 @@ export default function ProductPage() {
     
     try {
       setChatSubmitting(true);
-      const response = await fetch(`/api/products/chat/${product.id}`, {
+      const response = await fetch(`/api/chat/${product.id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: chatMessage })
@@ -1061,8 +1070,10 @@ export default function ProductPage() {
             src={productImages[selectedImageIndex]}
             alt={product.name}
             fill
-            className="object-cover"
+            className={isLowResolutionImage ? "object-contain" : "object-cover"}
+            style={isLowResolutionImage ? { maxWidth: 220, maxHeight: 220, margin: 'auto' } : undefined}
             priority
+            onLoad={handleProductImageLoad}
           />
           {/* Voting Badge Overlay */}
           <div className="absolute top-6 left-6">
@@ -1383,8 +1394,10 @@ export default function ProductPage() {
                 src={productImages[selectedImageIndex]}
                 alt={product.name}
                 fill
-                className="object-cover"
+                className={isLowResolutionImage ? "object-contain" : "object-cover"}
+                style={isLowResolutionImage ? { maxWidth: 220, maxHeight: 220, margin: 'auto' } : undefined}
                 priority
+                onLoad={handleProductImageLoad}
               />
               {/* Coming Soon Badge */}
               <div className="absolute top-6 left-6">
@@ -1549,8 +1562,10 @@ export default function ProductPage() {
                 src={productImages[selectedImageIndex]}
                 alt={product.name}
                 fill
-                className="object-cover"
+                className={isLowResolutionImage ? "object-contain" : "object-cover"}
+                style={isLowResolutionImage ? { maxWidth: 220, maxHeight: 220, margin: 'auto' } : undefined}
                 priority
+                onLoad={handleProductImageLoad}
               />
               {/* Live Drop Badge */}
               <div className="absolute top-6 left-6">
@@ -1687,8 +1702,10 @@ export default function ProductPage() {
               src={productImages[selectedImageIndex]}
               alt={product.name}
               fill
-              className="object-cover"
+              className={isLowResolutionImage ? "object-contain" : "object-cover"}
+              style={isLowResolutionImage ? { maxWidth: 220, maxHeight: 220, margin: 'auto' } : undefined}
               priority
+              onLoad={handleProductImageLoad}
             />
 
             {/* Stock Status Badge */}
@@ -1912,29 +1929,18 @@ export default function ProductPage() {
 
   // Render different layouts based on product stage
   const renderStageSpecificContent = () => {
-    console.log('🔍 Product Stage Debug:', {
-      productName: product.name,
-      stage: product.stage,
-      stageType: typeof product.stage
-    });
-    
     switch (product.stage) {
       case 'voting':
-        console.log('✅ Rendering VOTING stage');
         return renderVotingStage();
       case 'coming-soon':
-        console.log('✅ Rendering COMING SOON stage');
         return renderComingSoonStage();
       case 'community-drops':
       case 'live-drops': // Support both naming conventions
-        console.log('✅ Rendering LIVE DROPS stage');
         return renderLiveDropsStage();
       case 'available':
       case 'recently-completed':
-        console.log('✅ Rendering AVAILABLE stage');
         return renderAvailableStage();
       default:
-        console.log('⚠️ Unknown stage, defaulting to AVAILABLE:', product.stage);
         return renderAvailableStage(); // Default to available for purchase
     }
   };

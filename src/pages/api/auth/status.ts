@@ -1,0 +1,38 @@
+import type { NextApiRequest, NextApiResponse } from 'next';
+import { db } from '@/lib/db';
+import { getSessionFromRequest } from '@/lib/session';
+
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', ['GET']);
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  res.setHeader('Cache-Control', 'no-store');
+  const session = await getSessionFromRequest(req);
+  if (!session) {
+    return res.status(200).json({ authenticated: false, user: null });
+  }
+
+  const user = await db.getUserById(session.userId);
+  if (!user || user.banned) {
+    return res.status(200).json({ authenticated: false, user: null });
+  }
+
+  return res.status(200).json({
+    authenticated: true,
+    user: {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      tier: user.tier || 'Initiate',
+      firstName: user.first_name || '',
+      lastName: user.last_name || '',
+      avatar: user.avatar || null,
+      stripeCustomerId: user.stripe_customer_id || undefined,
+      stripeSubscriptionId: user.stripe_subscription_id || undefined,
+      stripeSubscriptionStatus: user.stripe_subscription_status || undefined,
+      subscriptionCurrentPeriodEnd: user.subscription_current_period_end || undefined,
+    },
+  });
+}

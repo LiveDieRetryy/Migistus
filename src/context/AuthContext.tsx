@@ -47,8 +47,8 @@ interface AuthContextType {
 }
 
 interface SessionResponse {
+  authenticated?: boolean;
   user?: Omit<User, 'sessionId'>;
-  expiresAt?: string;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -71,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     async function restoreSession() {
       try {
-        const response = await fetch('/api/auth/session', {
+        const response = await fetch('/api/auth/status', {
           credentials: 'include',
           cache: 'no-store',
         });
