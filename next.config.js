@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 import { withSentryConfig } from '@sentry/nextjs/config';
 
+const kingdomUrl = process.env.KINGDOM_APP_URL || 'https://kingdom.migistus.com';
+
 const nextConfig = {
   reactStrictMode: true,
   images: {
@@ -52,6 +54,37 @@ const nextConfig = {
     });
 
     return config;
+  },
+  async redirects() {
+    if (process.env.PUBLIC_KINGDOM_REDIRECT === 'false') return [];
+
+    return [
+      {
+        source: '/kingdom/:path*',
+        destination: `${kingdomUrl}/kingdom/:path*`,
+        permanent: false,
+      },
+      {
+        source: '/moderation',
+        destination: `${kingdomUrl}/moderation`,
+        permanent: false,
+      },
+      {
+        source: '/admin-login',
+        destination: `${kingdomUrl}/admin-login`,
+        permanent: false,
+      },
+      {
+        source: '/admin-forgot-password',
+        destination: `${kingdomUrl}/admin-forgot-password`,
+        permanent: false,
+      },
+      {
+        source: '/admin-dashboard',
+        destination: `${kingdomUrl}/kingdom`,
+        permanent: false,
+      },
+    ];
   },
   async headers() {
     return [

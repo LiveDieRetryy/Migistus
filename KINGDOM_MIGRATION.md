@@ -55,6 +55,9 @@ methods, request bodies, multipart uploads, and response headers.
   rate limits, MFA, CSRF-origin controls, and session expiration.
 - A Kingdom frontend deployment has no database, Stripe, SMTP, or payout
   credentials of its own.
+- `PUBLIC_KINGDOM_REDIRECT` controls public Admin UI routing. It defaults to
+  enabled; set it to `false` on the public project for immediate rollback to
+  the retained `/kingdom` pages after redeploy.
 
 ## Environment configuration
 
