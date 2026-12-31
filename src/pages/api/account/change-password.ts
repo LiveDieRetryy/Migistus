@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { clearSessionCookie, requireAuth } from '@/lib/session';
 import { db } from '@/lib/db';
 import { BCRYPT_COST, validateNewPassword } from '@/lib/passwords';
+import { revokeTrustedAdminDevices } from '@/lib/trustedDevices';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -62,6 +63,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       passwordResetRequired: false,
     });
     await db.deleteUserSessions(session.userId);
+    if (session.tier === 'Admin') {
+      await revokeTrustedAdminDevices(session.userId);
+    }
     clearSessionCookie(res);
     await db.queueEmail({
       recipientEmail: user.email,

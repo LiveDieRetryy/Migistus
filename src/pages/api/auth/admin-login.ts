@@ -8,6 +8,10 @@ import { BCRYPT_COST, needsPasswordRehash } from "@/lib/passwords";
 import { randomInt, randomUUID, createHash } from 'crypto';
 import { sql } from '@vercel/postgres';
 import { sendEmail } from '@/lib/email';
+import {
+  createTrustedAdminDevice,
+  isTrustedAdminDevice,
+} from '@/lib/trustedDevices';
 
 const hashCode = (code: string) => createHash('sha256').update(code).digest('hex');
 
@@ -17,7 +21,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
   
-  const { username, password, challengeId, mfaCode } = req.body;
+  const { username, password, challengeId, mfaCode, trustDevice } = req.body;
   const devAdminBypass =
     process.env.NODE_ENV !== 'production'
     && process.env.VERCEL_ENV !== 'production'
@@ -98,6 +102,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       userAgent: req.headers['user-agent'],
     });
     setSessionCookie(res, token, current.tier);
+    if (trustDevice === true) {
+      await createTrustedAdminDevice(res, current.user_id, req);
+    }
     try {
       await db.createAnalyticsEvent({
         eventType: 'admin_mfa_login',
@@ -152,6 +159,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (needsPasswordRehash(passwordHash)) {
       await db.updateUser(adminUser.id, {
         passwordHash: await bcrypt.hash(password, BCRYPT_COST),
+      });
+    }
+
+    if (await isTrustedAdminDevice(req, adminUser.id)) {
+      const token = await createSession(adminUser.id, adminUser.username, adminUser.email, 'Admin', {
+        ipAddress: getClientIp(req),
+        userAgent: req.headers['user-agent'],
+      });
+      setSessionCookie(res, token, 'Admin');
+      return res.status(200).json({
+        success: true,
+        trustedDevice: true,
+        user: sanitizeAdminUser(adminUser),
       });
     }
 

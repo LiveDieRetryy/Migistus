@@ -82,10 +82,23 @@ export default function KingdomSettings() {
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [recoveryError, setRecoveryError] = useState('');
+  const [trustedDevices, setTrustedDevices] = useState<Array<{
+    id: string;
+    label: string | null;
+    last_used_at: string;
+    expires_at: string;
+  }>>([]);
 
   useEffect(() => {
     setLoading(false);
     loadSettings();
+    fetch('/api/admin/trusted-devices')
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Trusted devices returned ${response.status}`);
+        const data = await response.json();
+        setTrustedDevices(data.devices || []);
+      })
+      .catch((error) => console.error('Failed to load trusted devices:', error));
   }, [router]);
 
   const loadSettings = async () => {
@@ -507,6 +520,59 @@ export default function KingdomSettings() {
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="md:col-span-3 rounded-lg border border-zinc-700 bg-black/20 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium text-white">Trusted Admin devices</p>
+                    <p className="text-xs text-zinc-400">Password is still required. Trusted devices skip email MFA for 30 days.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const response = await fetch('/api/admin/trusted-devices', {
+                        method: 'DELETE',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ all: true }),
+                      });
+                      if (response.ok) setTrustedDevices([]);
+                    }}
+                    className="rounded border border-red-500/40 px-3 py-2 text-sm text-red-300 hover:bg-red-500/10"
+                  >
+                    Revoke All
+                  </button>
+                </div>
+                <div className="mt-3 space-y-2">
+                  {trustedDevices.length === 0 && (
+                    <p className="text-sm text-zinc-500">No trusted devices.</p>
+                  )}
+                  {trustedDevices.map((device) => (
+                    <div key={device.id} className="flex items-center justify-between gap-3 rounded border border-zinc-800 p-3 text-sm">
+                      <div className="min-w-0">
+                        <p className="truncate text-zinc-200">{device.label || 'Browser device'}</p>
+                        <p className="text-xs text-zinc-500">
+                          Expires {new Date(device.expires_at).toLocaleString()}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const response = await fetch('/api/admin/trusted-devices', {
+                            method: 'DELETE',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ id: device.id }),
+                          });
+                          if (response.ok) {
+                            setTrustedDevices((current) => current.filter((item) => item.id !== device.id));
+                          }
+                        }}
+                        className="shrink-0 text-red-300 hover:text-red-200"
+                      >
+                        Revoke
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
               <div className="md:col-span-3 rounded-lg border border-red-500/20 bg-red-500/5 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>

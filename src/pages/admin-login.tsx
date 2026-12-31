@@ -11,6 +11,7 @@ export default function AdminLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [challengeId, setChallengeId] = useState('');
   const [mfaCode, setMfaCode] = useState('');
+  const [trustDevice, setTrustDevice] = useState(false);
   const [maskedEmail, setMaskedEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
@@ -40,7 +41,7 @@ export default function AdminLoginPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(challengeId
-          ? { challengeId, mfaCode }
+          ? { challengeId, mfaCode, trustDevice }
           : form),
       });
       const data = await res.json();
@@ -101,6 +102,15 @@ export default function AdminLoginPage() {
                 required
                 className="w-full px-3 py-4 mb-5 rounded bg-zinc-800 border border-zinc-700 text-center text-2xl tracking-[.4em] text-white"
               />
+              <label className="mb-5 flex items-start gap-3 text-sm text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={trustDevice}
+                  onChange={(event) => setTrustDevice(event.target.checked)}
+                  className="mt-0.5 h-4 w-4"
+                />
+                <span>Trust this device for 30 days</span>
+              </label>
             </>
           ) : (
           <>

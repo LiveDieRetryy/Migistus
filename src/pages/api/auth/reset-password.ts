@@ -7,6 +7,7 @@ import { BCRYPT_COST, validateNewPassword } from "@/lib/passwords";
 import { getClientIp, isRateLimited } from "@/lib/rateLimit";
 import { isMasterAdminEmail } from "@/lib/adminEmail";
 import { APP_URL, assertSafePublicUrl } from "@/lib/email";
+import { revokeTrustedAdminDevices } from "@/lib/trustedDevices";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -123,6 +124,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       passwordResetRequired: false,
     });
     await db.deleteUserSessions(user.id);
+    if (user.tier === 'Admin') {
+      await revokeTrustedAdminDevices(user.id);
+    }
     try {
       await db.queueEmail({
         recipientEmail: user.email,
