@@ -27,7 +27,10 @@ export default function LoginPage() {
       // Try admin login first
       try {
         const adminResponse = await authAPI.adminLogin(form.email, form.password);
-        
+        if ((adminResponse as any).mfaRequired) {
+          router.push('/admin-login');
+          return;
+        }
         setUser({ ...adminResponse.user, sessionId: `client-${adminResponse.user.id}` });
         setIsAuthenticated(true);
         const redirect = router.query.redirect as string;

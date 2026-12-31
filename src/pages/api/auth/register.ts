@@ -9,6 +9,9 @@ import fs from 'fs';
 import path from 'path';
 import { randomInt } from 'crypto';
 import { validateNewPassword } from '@/lib/passwords';
+import { getClientIp } from '@/lib/rateLimit';
+
+const CURRENT_CUSTOMER_TERMS_VERSION = '2026-12-30';
 
 function generateVerificationToken(): string {
   return randomInt(100000, 1000000).toString();
@@ -196,7 +199,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     phoneNumber: phoneNumber || null,
     referralSource: referralSource || null,
     agreeToMarketing: agreeToMarketing || false,
-    avatar: avatarPath
+    avatar: avatarPath,
+    termsVersion: CURRENT_CUSTOMER_TERMS_VERSION,
+    termsAcceptedAt: new Date().toISOString(),
+    termsAcceptedIp: getClientIp(req),
   });
   console.log("✅ User created in database:", savedUser.id);
   

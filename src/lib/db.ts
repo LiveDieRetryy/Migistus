@@ -2,6 +2,7 @@ import { createClient, sql } from '@vercel/postgres';
 import bcrypt from 'bcryptjs';
 import { RefundValidationError, validateRefundAmount } from '@/lib/refunds';
 import { BCRYPT_COST } from '@/lib/passwords';
+import { calculateEscrowRefund, PricedOrderItem, resolveDemandPrice } from '@/lib/orders';
 
 // Database helper functions for production
 export const db = {
@@ -68,6 +69,9 @@ export const db = {
     phoneNumber?: string;
     referralSource?: string;
     agreeToMarketing?: boolean;
+    termsVersion?: string;
+    termsAcceptedAt?: string;
+    termsAcceptedIp?: string;
     avatar?: string | null;
   }) {
     const passwordHash = await bcrypt.hash(data.password, BCRYPT_COST);
@@ -76,14 +80,18 @@ export const db = {
       INSERT INTO users (
         username, email, password_hash, tier,
         first_name, last_name, date_of_birth, country, state, city,
-        phone_number, referral_source, agree_to_marketing, avatar
+        phone_number, referral_source, agree_to_marketing, avatar,
+        terms_version, terms_accepted_at, terms_accepted_ip
       )
       VALUES (
         ${data.username}, ${data.email}, ${passwordHash}, ${data.tier || 'Initiate'},
         ${data.firstName || null}, ${data.lastName || null}, ${data.dateOfBirth || null},
         ${data.country || null}, ${data.state || null}, ${data.city || null},
         ${data.phoneNumber || null}, ${data.referralSource || null}, ${data.agreeToMarketing || false},
-        ${data.avatar || null}
+        ${data.avatar || null},
+        ${data.termsVersion || null},
+        ${data.termsAcceptedAt || null},
+        ${data.termsAcceptedIp || null}
       )
       RETURNING *
     `;
@@ -641,6 +649,15 @@ export const db = {
         totalPledges: Number(metrics.rows[0].total_pledges || 0),
         paidOrders: Number(metrics.rows[0].paid_orders || 0),
         estimatedRevenue: Number(product.price || 0) * Number(metrics.rows[0].total_pledges || 0),
+        currentUnitPrice: resolveDemandPrice({
+          id: Number(product.id),
+          name: String(product.name),
+          price: product.price,
+          pledges: product.pledges,
+          pricingTiers: product.pricing_tiers,
+          stage: product.stage,
+          status: product.status,
+        }),
       };
     }
 
@@ -656,13 +673,23 @@ export const db = {
         o.payment_status,
         o.tracking_number,
         o.created_at,
+        o.total_amount,
+        o.charged_amount,
+        o.final_amount,
+        o.price_adjustment,
+        o.escrow_status,
+        o.shipping_address,
+        o.shipping_address AS customer_shipping,
         COALESCE(json_agg(
           json_build_object(
             'productId', oi.product_id,
             'productName', oi.product_name,
             'quantity', oi.quantity,
             'unitPrice', oi.unit_price,
-            'totalPrice', oi.total_price
+            'totalPrice', oi.total_price,
+            'finalUnitPrice', oi.final_unit_price,
+            'finalTotalPrice', oi.final_total_price,
+            'priceAdjustment', oi.price_adjustment
           )
         ) FILTER (WHERE oi.id IS NOT NULL), '[]'::json) AS items
       FROM orders o
@@ -672,6 +699,31 @@ export const db = {
       GROUP BY o.id
       ORDER BY o.created_at DESC
       LIMIT 100
+    `;
+    return result.rows;
+  },
+
+  async getSupplierShipmentManifest(supplierUserId: number) {
+    const result = await sql`
+      SELECT
+        o.id AS order_id,
+        o.order_number,
+        o.status,
+        o.tracking_number,
+        o.shipping_address,
+        oi.product_id,
+        oi.product_name,
+        oi.quantity,
+        oi.final_unit_price,
+        oi.final_total_price,
+        p.supplier_name
+      FROM orders o
+      JOIN order_items oi ON oi.order_id = o.id
+      JOIN products p ON p.id = oi.product_id
+      WHERE p.supplier_id = ${supplierUserId}
+        AND o.payment_status = 'paid'
+        AND o.status NOT IN ('cancelled', 'delivered')
+      ORDER BY p.name, o.created_at, o.id
     `;
     return result.rows;
   },
@@ -1587,6 +1639,7 @@ export const db = {
     notifyOnOrders?: boolean;
     quietHoursStart?: string;
     quietHoursEnd?: string;
+    digestFrequency?: string;
   }) {
     const existing = await this.getNotificationPreferences(userId);
     
@@ -1596,7 +1649,8 @@ export const db = {
       const allowedFields = [
         'email_enabled', 'push_enabled', 'sms_enabled', 'notify_on_votes',
         'notify_on_comments', 'notify_on_follows', 'notify_on_messages',
-        'notify_on_product_updates', 'notify_on_orders', 'quiet_hours_start', 'quiet_hours_end'
+        'notify_on_product_updates', 'notify_on_orders', 'quiet_hours_start', 'quiet_hours_end',
+        'digest_frequency'
       ];
 
       Object.entries(preferences).forEach(([key, value]) => {
@@ -1621,7 +1675,7 @@ export const db = {
           user_id, email_enabled, push_enabled, sms_enabled,
           notify_on_votes, notify_on_comments, notify_on_follows,
           notify_on_messages, notify_on_product_updates, notify_on_orders,
-          quiet_hours_start, quiet_hours_end
+          quiet_hours_start, quiet_hours_end, digest_frequency
         ) VALUES (
           ${userId},
           ${preferences.emailEnabled !== undefined ? preferences.emailEnabled : true},
@@ -1634,7 +1688,8 @@ export const db = {
           ${preferences.notifyOnProductUpdates !== undefined ? preferences.notifyOnProductUpdates : true},
           ${preferences.notifyOnOrders !== undefined ? preferences.notifyOnOrders : true},
           ${preferences.quietHoursStart || null},
-          ${preferences.quietHoursEnd || null}
+          ${preferences.quietHoursEnd || null},
+          ${preferences.digestFrequency || 'realtime'}
         )
         RETURNING *
       `;
@@ -2568,13 +2623,17 @@ export const db = {
     yearsInBusiness?: string;
     expectedVolume?: string;
     applicationDetails?: Record<string, unknown>;
+    termsVersion?: string;
+    termsAcceptedAt?: string;
+    termsAcceptedIp?: string;
   }) {
     const result = await sql`
       INSERT INTO supplier_applications (
         user_id, company_name, contact_person, contact_title, email, phone,
         website, description, product_categories, certifications,
         address_line_1, address_line_2, city, state, postal_code, country,
-        years_in_business, expected_volume, application_details
+        years_in_business, expected_volume, application_details,
+        terms_version, terms_accepted_at, terms_accepted_ip
       )
       VALUES (
         ${userId},
@@ -2595,7 +2654,10 @@ export const db = {
         ${data.country || null},
         ${data.yearsInBusiness || null},
         ${data.expectedVolume || null},
-        ${JSON.stringify(data.applicationDetails || {})}
+        ${JSON.stringify(data.applicationDetails || {})},
+        ${data.termsVersion || null},
+        ${data.termsAcceptedAt || null},
+        ${data.termsAcceptedIp || null}
       )
       RETURNING *
     `;
@@ -3621,8 +3683,9 @@ export const db = {
       const orderResult = await client.query(
         `INSERT INTO orders (
           user_id, order_number, total_amount, currency, payment_method,
-          payment_status, shipping_address, billing_address, items, notes
-        ) VALUES ($1, $2, $3, 'USD', 'wallet', 'paid', $4, $5, $6, $7)
+          payment_status, charged_amount, final_amount, escrow_status,
+          shipping_address, billing_address, items, notes
+        ) VALUES ($1, $2, $3, 'USD', 'wallet', 'paid', $3, $3, 'reserved', $4, $5, $6, $7)
         RETURNING *`,
         [
           userId,
@@ -3637,11 +3700,30 @@ export const db = {
       const order = orderResult.rows[0];
 
       for (const item of data.items) {
+        const productResult = await client.query(
+          'SELECT details FROM products WHERE id = $1 FOR UPDATE',
+          [item.productId]
+        );
+        const stock = Number(
+          productResult.rows[0]?.details?.stock
+          ?? productResult.rows[0]?.details?.stockAvailable
+        );
+        if (Number.isFinite(stock)) {
+          const reserved = await client.query(
+            `SELECT COALESCE(SUM(quantity), 0)::int AS total
+             FROM inventory_reservations
+             WHERE product_id = $1 AND status IN ('reserved', 'committed')`,
+            [item.productId]
+          );
+          if (Number(reserved.rows[0]?.total || 0) + item.quantity > stock) {
+            throw new Error(`Insufficient stock for product ${item.productId}`);
+          }
+        }
         await client.query(
           `INSERT INTO order_items (
             order_id, product_id, product_name, product_image,
-            quantity, unit_price, total_price
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            quantity, unit_price, total_price, final_unit_price, final_total_price
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $6, $7)`,
           [
             order.id,
             item.productId,
@@ -3651,6 +3733,12 @@ export const db = {
             item.unitPrice,
             item.totalPrice,
           ]
+        );
+        await client.query(
+          `INSERT INTO inventory_reservations (
+             order_id, product_id, user_id, quantity, status, expires_at
+           ) VALUES ($1, $2, $3, $4, 'committed', CURRENT_TIMESTAMP + INTERVAL '365 days')`,
+          [order.id, item.productId, userId, item.quantity]
         );
       }
 
@@ -3673,9 +3761,463 @@ export const db = {
           JSON.stringify({ orderNumber: data.orderNumber, itemCount: data.items.length }),
         ]
       );
-
       await client.query('COMMIT');
       return order;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
+  },
+
+  async createPendingEscrowOrder(userId: number, data: {
+    orderNumber: string;
+    totalAmount: number;
+    walletAmount: number;
+    items: PricedOrderItem[];
+    shippingAddress?: any;
+    billingAddress?: any;
+    notes?: string;
+  }) {
+    const client = createClient();
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      const wallet = await client.query(
+        `SELECT wallet FROM users WHERE id = $1 FOR UPDATE`,
+        [userId]
+      );
+      const balance = Number(wallet.rows[0]?.wallet || 0);
+      if (data.walletAmount > balance) throw new Error('Insufficient funds');
+
+      const orderResult = await client.query(
+        `INSERT INTO orders (
+           user_id, order_number, total_amount, charged_amount, final_amount,
+           currency, payment_method, payment_status, escrow_status,
+           shipping_address, billing_address, items, notes
+         ) VALUES ($1, $2, $3, $3, $3, 'USD', 'wallet+stripe', 'pending',
+           'pending', $4, $5, $6, $7)
+         RETURNING *`,
+        [
+          userId,
+          data.orderNumber,
+          data.totalAmount,
+          JSON.stringify(data.shippingAddress || {}),
+          JSON.stringify(data.billingAddress || {}),
+          JSON.stringify(data.items),
+          data.notes || null,
+        ]
+      );
+      const order = orderResult.rows[0];
+      for (const item of data.items) {
+        await client.query(
+          `INSERT INTO order_items (
+             order_id, product_id, product_name, product_image, quantity,
+             unit_price, total_price, final_unit_price, final_total_price
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $6, $7)`,
+          [
+            order.id,
+            item.productId,
+            item.productName,
+            item.productImage || null,
+            item.quantity,
+            item.unitPrice,
+            item.totalPrice,
+          ]
+        );
+        await client.query(
+          `INSERT INTO inventory_reservations (
+             order_id, product_id, user_id, quantity, status, expires_at
+           ) VALUES ($1, $2, $3, $4, 'reserved', CURRENT_TIMESTAMP + INTERVAL '20 minutes')`,
+          [order.id, item.productId, userId, item.quantity]
+        );
+      }
+      if (data.walletAmount > 0) {
+        const nextBalance = balance - data.walletAmount;
+        await client.query(
+          `UPDATE users SET wallet = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+          [userId, nextBalance]
+        );
+        await client.query(
+          `INSERT INTO wallet_transactions (
+             user_id, amount, transaction_type, description, balance_after,
+             related_order_id, metadata
+           ) VALUES ($1, $2, 'purchase', $3, $4, $5, $6)`,
+          [
+            userId,
+            -data.walletAmount,
+            `Pending card order ${data.orderNumber}`,
+            nextBalance,
+            order.id,
+            JSON.stringify({ pendingEscrow: true, walletAmount: data.walletAmount }),
+          ]
+        );
+      }
+      await client.query('COMMIT');
+      return order;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
+  },
+
+  async attachStripeIntentToOrder(orderId: number, paymentIntentId: string) {
+    const result = await sql`
+      UPDATE orders
+      SET stripe_payment_intent_id = ${paymentIntentId}, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ${orderId}
+      RETURNING *
+    `;
+    return result.rows[0] || null;
+  },
+
+  async finalizeStripeOrder(paymentIntentId: string) {
+    const client = createClient();
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query(
+        `SELECT * FROM orders WHERE stripe_payment_intent_id = $1 FOR UPDATE`,
+        [paymentIntentId]
+      );
+      const order = existing.rows[0];
+      if (!order) throw new Error('Order not found');
+      if (order.payment_status === 'paid') return order;
+      const updated = await client.query(
+        `UPDATE orders
+         SET payment_status = 'paid', escrow_status = 'reserved', status = 'pending',
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1
+         RETURNING *`,
+        [order.id]
+      );
+      await client.query(
+        `UPDATE inventory_reservations
+         SET status = 'committed', expires_at = CURRENT_TIMESTAMP + INTERVAL '365 days'
+         WHERE order_id = $1 AND status = 'reserved'`,
+        [order.id]
+      );
+      await client.query('COMMIT');
+      return updated.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
+  },
+
+  async cancelStripeOrder(paymentIntentId: string) {
+    const client = createClient();
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      const orderResult = await client.query(
+        `SELECT * FROM orders WHERE stripe_payment_intent_id = $1 FOR UPDATE`,
+        [paymentIntentId]
+      );
+      const order = orderResult.rows[0];
+      if (!order || order.payment_status === 'paid') return null;
+      const walletTransaction = await client.query(
+        `SELECT * FROM wallet_transactions
+         WHERE related_order_id = $1
+           AND metadata->>'pendingEscrow' = 'true'
+         FOR UPDATE`,
+        [order.id]
+      );
+      for (const transaction of walletTransaction.rows) {
+        const refundAmount = Math.abs(Number(transaction.amount));
+        const wallet = await client.query(
+          `UPDATE users SET wallet = wallet + $2 WHERE id = $1 RETURNING wallet`,
+          [order.user_id, refundAmount]
+        );
+        await client.query(
+          `INSERT INTO wallet_transactions (
+             user_id, amount, transaction_type, description, balance_after,
+             related_order_id, metadata
+           ) VALUES ($1, $2, 'refund', $3, $4, $5, $6)`,
+          [
+            order.user_id,
+            refundAmount,
+            `Card payment failed for ${order.order_number}`,
+            wallet.rows[0].wallet,
+            order.id,
+            JSON.stringify({ originalTransactionId: transaction.id }),
+          ]
+        );
+        await client.query(
+          `UPDATE wallet_transactions
+           SET metadata = metadata || '{"refunded":true}'::jsonb
+           WHERE id = $1`,
+          [transaction.id]
+        );
+      }
+      await client.query(
+        `UPDATE inventory_reservations SET status = 'released' WHERE order_id = $1`,
+        [order.id]
+      );
+      const updated = await client.query(
+        `UPDATE orders
+         SET payment_status = 'failed', status = 'cancelled',
+             escrow_status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1 RETURNING *`,
+        [order.id]
+      );
+      await client.query('COMMIT');
+      return updated.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
+  },
+
+  async releaseExpiredInventoryReservations() {
+    const result = await sql`
+      UPDATE inventory_reservations
+      SET status = 'released',
+          released_at = CURRENT_TIMESTAMP
+      WHERE status = 'reserved'
+        AND expires_at <= CURRENT_TIMESTAMP
+      RETURNING *
+    `;
+    return result.rows;
+  },
+
+  async getExpiredPendingStripeIntents() {
+    const result = await sql`
+      SELECT DISTINCT o.stripe_payment_intent_id
+      FROM inventory_reservations r
+      JOIN orders o ON o.id = r.order_id
+      WHERE r.status = 'released'
+        AND o.payment_status = 'pending'
+        AND o.stripe_payment_intent_id IS NOT NULL
+        AND r.released_at > CURRENT_TIMESTAMP - INTERVAL '2 days'
+    `;
+    return result.rows.map((row) => row.stripe_payment_intent_id as string);
+  },
+
+  async getSupplierPayouts(supplierUserId: number) {
+    const result = await sql`
+      SELECT p.*, o.order_number
+      FROM payouts p
+      LEFT JOIN orders o ON o.id = p.order_id
+      WHERE p.supplier_id = ${supplierUserId}
+      ORDER BY p.created_at DESC
+      LIMIT 100
+    `;
+    return result.rows;
+  },
+
+  async createLaunchFunnelEvent(data: {
+    userId?: number;
+    anonymousId?: string;
+    productId: number;
+    eventType: string;
+    metadata?: Record<string, unknown>;
+  }) {
+    const result = await sql`
+      INSERT INTO launch_funnel_events (
+        user_id, anonymous_id, product_id, event_type, metadata
+      ) VALUES (
+        ${data.userId || null},
+        ${data.anonymousId || null},
+        ${data.productId},
+        ${data.eventType},
+        ${JSON.stringify(data.metadata || {})}
+      )
+      RETURNING *
+    `;
+    return result.rows[0];
+  },
+
+  async reserveOrderInventory(userId: number, orderId: number, items: PricedOrderItem[], minutes: number = 15) {
+    const client = createClient();
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      for (const item of items) {
+        const product = await client.query(
+          `SELECT details FROM products WHERE id = $1 FOR UPDATE`,
+          [item.productId]
+        );
+        const currentStock = Number(product.rows[0]?.details?.stock ?? product.rows[0]?.details?.stockAvailable);
+        if (Number.isFinite(currentStock) && currentStock < item.quantity) {
+          throw new Error(`Insufficient stock for product ${item.productId}`);
+        }
+        await client.query(
+          `INSERT INTO inventory_reservations (
+             order_id, product_id, user_id, quantity, expires_at
+           ) VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP + ($5 * INTERVAL '1 minute'))`,
+          [orderId, item.productId, userId, item.quantity, minutes]
+        );
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
+  },
+
+  async settleProductEscrows(productId: number) {
+    const client = createClient();
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      const productResult = await client.query(
+        `SELECT * FROM products WHERE id = $1 FOR UPDATE`,
+        [productId]
+      );
+      const product = productResult.rows[0];
+      if (!product) throw new Error('Product not found');
+      const finalUnitPrice = resolveDemandPrice({
+        id: Number(product.id),
+        name: product.name,
+        price: product.price,
+        pledges: product.pledges,
+        pricingTiers: product.pricing_tiers,
+        stage: product.stage,
+        status: product.status,
+      });
+
+      const orders = await client.query(
+        `SELECT DISTINCT o.*
+         FROM orders o
+         JOIN order_items oi ON oi.order_id = o.id
+         WHERE oi.product_id = $1
+           AND o.payment_status = 'paid'
+           AND o.escrow_status = 'reserved'
+           AND NOT EXISTS (
+             SELECT 1
+             FROM order_items other_oi
+             JOIN products other_p ON other_p.id = other_oi.product_id
+             WHERE other_oi.order_id = o.id
+               AND other_p.stage NOT IN ('recently-completed', 'completed')
+           )
+         FOR UPDATE OF o`,
+        [productId]
+      );
+
+      for (const order of orders.rows) {
+        const items = await client.query(
+          `SELECT oi.*, p.price AS current_product_price, p.pledges AS product_pledges,
+                  p.pricing_tiers, p.name AS current_product_name, p.stage AS product_stage,
+                  p.status AS product_status,
+                  p.supplier_id AS item_supplier_id
+           FROM order_items oi
+           JOIN products p ON p.id = oi.product_id
+           WHERE oi.order_id = $1
+           FOR UPDATE OF oi`,
+          [order.id]
+        );
+        let orderFinalAmount = 0;
+        const supplierAmounts = new Map<number, number>();
+        for (const item of items.rows) {
+          const itemFinalUnitPrice = Number(item.product_id) === Number(productId)
+            ? finalUnitPrice
+            : resolveDemandPrice({
+                id: Number(item.product_id),
+                name: item.current_product_name,
+                price: item.current_product_price,
+                pledges: item.product_pledges,
+                pricingTiers: item.pricing_tiers,
+                stage: item.product_stage,
+                status: item.product_status,
+              });
+          const itemFinalTotal = Math.round(itemFinalUnitPrice * Number(item.quantity) * 100) / 100;
+          const adjustment = Math.round((Number(item.total_price) - itemFinalTotal) * 100) / 100;
+          orderFinalAmount += itemFinalTotal;
+          if (item.item_supplier_id) {
+            const supplierId = Number(item.item_supplier_id);
+            supplierAmounts.set(supplierId, (supplierAmounts.get(supplierId) || 0) + itemFinalTotal);
+          }
+          await client.query(
+            `UPDATE order_items
+             SET final_unit_price = $2,
+                 final_total_price = $3,
+                 price_adjustment = $4
+             WHERE id = $1`,
+            [item.id, itemFinalUnitPrice, itemFinalTotal, adjustment]
+          );
+        }
+
+        const chargedAmount = Number(order.charged_amount || order.total_amount);
+        const adjustment = calculateEscrowRefund(chargedAmount, orderFinalAmount);
+        await client.query(
+          `UPDATE orders
+           SET final_amount = $2,
+               price_adjustment = $3,
+               escrow_status = 'settled',
+               settlement_locked = true,
+               product_closed_at = CURRENT_TIMESTAMP,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [order.id, orderFinalAmount, adjustment]
+        );
+
+        if (adjustment > 0) {
+          const wallet = await client.query(
+            `UPDATE users
+             SET wallet = wallet + $2, updated_at = CURRENT_TIMESTAMP
+             WHERE id = $1
+             RETURNING wallet`,
+            [order.user_id, adjustment]
+          );
+          await client.query(
+            `INSERT INTO wallet_transactions (
+               user_id, amount, transaction_type, description, balance_after,
+               related_order_id, metadata
+             ) VALUES ($1, $2, 'refund', $3, $4, $5, $6)`,
+            [
+              order.user_id,
+              adjustment,
+              `Guild price adjustment for ${order.order_number}`,
+              wallet.rows[0].wallet,
+              order.id,
+              JSON.stringify({ source: 'pledge_price_settlement', productId }),
+            ]
+          );
+        }
+
+        for (const [supplierId, supplierGross] of Array.from(supplierAmounts.entries())) {
+          const platformFee = Math.round(supplierGross * 0.10 * 100) / 100;
+          await client.query(
+            `INSERT INTO payouts (
+               user_id, supplier_id, order_id, gross_amount, platform_fee, net_amount,
+               amount, currency, status
+             ) VALUES ($1, $1, $2, $3, $4, $5, $5, 'USD', 'pending')
+             ON CONFLICT (order_id, supplier_id) DO NOTHING`,
+            [
+              supplierId,
+              order.id,
+              supplierGross,
+              platformFee,
+              Math.round((supplierGross - platformFee) * 100) / 100,
+            ]
+          );
+        }
+      }
+
+      await client.query(
+        `UPDATE inventory_reservations
+         SET status = 'committed'
+         WHERE product_id = $1 AND status = 'reserved'`,
+        [productId]
+      );
+      await client.query(
+        `UPDATE product_orders
+         SET cancellation_locked = true
+         WHERE product_id = $1`,
+        [productId]
+      );
+      await client.query('COMMIT');
+      return orders.rows.length;
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
@@ -3728,8 +4270,31 @@ export const db = {
 
   async getUserOrders(userId: number, limit: number = 50, offset: number = 0) {
     const result = await sql`
-      SELECT o.*, 
-        (SELECT COUNT(*) FROM order_items WHERE order_id = o.id) as items_count
+      SELECT o.*,
+        (
+          SELECT json_agg(json_build_object(
+            'id', oi.id,
+            'productId', oi.product_id,
+            'productName', oi.product_name,
+            'productImage', oi.product_image,
+            'quantity', oi.quantity,
+            'unitPrice', oi.unit_price,
+            'totalPrice', oi.total_price
+          ))
+          FROM order_items oi
+          WHERE oi.order_id = o.id
+        ) AS order_items,
+        (
+          SELECT json_agg(json_build_object(
+            'id', e.id,
+            'status', e.status,
+            'trackingNumber', e.tracking_number,
+            'note', e.note,
+            'createdAt', e.created_at
+          ) ORDER BY e.created_at ASC)
+          FROM order_fulfillment_events e
+          WHERE e.order_id = o.id
+        ) AS fulfillment_events
       FROM orders o
       WHERE o.user_id = ${userId}
       ORDER BY o.created_at DESC
@@ -3794,6 +4359,34 @@ export const db = {
 
     const result = await sql.query(query, values);
     return result.rows[0] || null;
+  },
+
+  async recordOrderFulfillmentEvent(data: {
+    orderId: number;
+    status: string;
+    trackingNumber?: string;
+    note?: string;
+    actorId?: number;
+  }) {
+    const result = await sql`
+      INSERT INTO order_fulfillment_events (
+        order_id, status, tracking_number, note, actor_id
+      ) VALUES (
+        ${data.orderId}, ${data.status}, ${data.trackingNumber || null},
+        ${data.note || null}, ${data.actorId || null}
+      )
+      RETURNING *
+    `;
+    return result.rows[0];
+  },
+
+  async getOrderFulfillmentEvents(orderId: number) {
+    const result = await sql`
+      SELECT * FROM order_fulfillment_events
+      WHERE order_id = ${orderId}
+      ORDER BY created_at ASC
+    `;
+    return result.rows;
   },
 
   // ============================================
@@ -4242,6 +4835,35 @@ export const db = {
   },
 
   async searchContent(searchTerm: string, entityTypes?: string[], limit: number = 20) {
+    if (!entityTypes || entityTypes.length === 0 || entityTypes.includes('product')) {
+      const products = await sql`
+        SELECT
+          p.id AS entity_id,
+          'product' AS entity_type,
+          p.name AS title,
+          COALESCE(p.description, '') AS content,
+          p.image,
+          p.slug,
+          p.category,
+          p.price,
+          p.stage,
+          p.votes,
+          p.pledges
+        FROM products p
+        WHERE p.status NOT IN ('pending', 'pending-review', 'rejected', 'draft')
+          AND (
+            p.name ILIKE ${`%${searchTerm}%`}
+            OR COALESCE(p.description, '') ILIKE ${`%${searchTerm}%`}
+            OR COALESCE(p.category, '') ILIKE ${`%${searchTerm}%`}
+          )
+        ORDER BY
+          CASE WHEN LOWER(p.name) = LOWER(${searchTerm}) THEN 0 ELSE 1 END,
+          p.votes DESC,
+          p.pledges DESC
+        LIMIT ${limit}
+      `;
+      if (products.rows.length > 0) return products.rows;
+    }
     let query;
     if (entityTypes && entityTypes.length > 0) {
       const typesArray = `{${entityTypes.join(',')}}`;
@@ -4427,6 +5049,53 @@ export const db = {
   },
 
   async getUserRecommendations(userId: number, entityType?: string, limit: number = 10) {
+    if (!entityType || entityType === 'product') {
+      const products = await sql`
+        WITH preferred_categories AS (
+          SELECT p.category, COUNT(*)::int AS affinity
+          FROM votes v
+          JOIN products p ON p.id = v.product_id
+          WHERE v.user_id = ${userId} AND p.category IS NOT NULL
+          GROUP BY p.category
+          UNION ALL
+          SELECT p.category, COUNT(*)::int * 2
+          FROM pledges pl
+          JOIN products p ON p.id = pl.product_id
+          WHERE pl.user_id = ${userId} AND p.category IS NOT NULL
+          GROUP BY p.category
+        )
+        SELECT
+          p.id AS entity_id,
+          'product' AS entity_type,
+          p.name AS title,
+          p.slug,
+          p.image,
+          p.category,
+          p.price,
+          p.stage,
+          p.votes,
+          p.pledges,
+          (
+            COALESCE((SELECT SUM(affinity) FROM preferred_categories pc WHERE pc.category = p.category), 0) * 10
+            + COALESCE(p.votes, 0)
+            + COALESCE(p.pledges, 0) * 2
+          )::float AS score,
+          CASE WHEN EXISTS (SELECT 1 FROM preferred_categories pc WHERE pc.category = p.category)
+            THEN 'Based on your votes and pledges'
+            ELSE 'Popular with the MIGISTUS community'
+          END AS reason
+        FROM products p
+        WHERE p.status NOT IN ('pending', 'pending-review', 'rejected', 'draft')
+          AND NOT EXISTS (
+            SELECT 1 FROM orders o
+            JOIN order_items oi ON oi.order_id = o.id
+            WHERE o.user_id = ${userId} AND oi.product_id = p.id AND o.payment_status = 'paid'
+          )
+        ORDER BY score DESC, p.created_at DESC
+        LIMIT ${limit}
+      `;
+      if (products.rows.length > 0) return products.rows;
+    }
     let query;
     if (entityType) {
       query = sql`
@@ -7404,6 +8073,17 @@ export const db = {
   },
 
   async updateProductOrderStatus(orderId: string, status: string) {
+    if (status === 'cancelled') {
+      const locked = await sql`
+        SELECT cancellation_locked
+        FROM product_orders
+        WHERE id = ${orderId}
+        LIMIT 1
+      `;
+      if (locked.rows[0]?.cancellation_locked) {
+        throw new Error('This order is locked because the guild launch is complete. Request a staff-reviewed refund instead.');
+      }
+    }
     const result = await sql`
       UPDATE product_orders
       SET status = ${status}

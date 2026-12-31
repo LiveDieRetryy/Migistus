@@ -30,8 +30,12 @@ export default async function handler(
         product_comments,
         new_followers,
         direct_messages,
+        order_updates,
         system_announcements,
-        marketing_emails
+        marketing_emails,
+        digest_frequency,
+        quiet_hours_start,
+        quiet_hours_end
       } = req.body;
 
       // Validate boolean values
@@ -43,6 +47,7 @@ export default async function handler(
         'product_comments',
         'new_followers',
         'direct_messages',
+        'order_updates',
         'system_announcements',
         'marketing_emails'
       ];
@@ -54,6 +59,22 @@ export default async function handler(
             return res.status(400).json({
               error: `Invalid value for ${field}: must be a boolean`
             });
+          }
+          if (digest_frequency !== undefined) {
+            if (!['realtime', 'daily', 'weekly'].includes(digest_frequency)) {
+              return res.status(400).json({ error: 'Invalid digest frequency' });
+            }
+            updates.digest_frequency = digest_frequency;
+          }
+          const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+          for (const [key, value] of [
+            ['quiet_hours_start', quiet_hours_start],
+            ['quiet_hours_end', quiet_hours_end],
+          ] as const) {
+            if (value !== undefined) {
+              if (!timePattern.test(value)) return res.status(400).json({ error: `${key} must use HH:MM` });
+              updates[key] = value;
+            }
           }
           updates[field] = req.body[field];
         }
@@ -67,7 +88,19 @@ export default async function handler(
 
       const preferences = await notificationStorage.updateNotificationPreferences(
         userId,
-        updates
+        {
+          emailEnabled: updates.email_enabled,
+          pushEnabled: updates.push_enabled,
+          notifyOnVotes: updates.product_votes,
+          notifyOnComments: updates.product_comments,
+          notifyOnFollows: updates.new_followers,
+          notifyOnMessages: updates.direct_messages,
+          notifyOnProductUpdates: updates.product_launches,
+          notifyOnOrders: updates.order_updates,
+          digestFrequency: updates.digest_frequency,
+          quietHoursStart: updates.quiet_hours_start,
+          quietHoursEnd: updates.quiet_hours_end,
+        }
       );
 
       return res.status(200).json(preferences);

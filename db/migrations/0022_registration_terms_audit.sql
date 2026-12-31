@@ -1,0 +1,9 @@
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS terms_version VARCHAR(50),
+  ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS terms_accepted_ip VARCHAR(100);
+
+ALTER TABLE supplier_applications
+  ADD COLUMN IF NOT EXISTS terms_version VARCHAR(50),
+  ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS terms_accepted_ip VARCHAR(100);

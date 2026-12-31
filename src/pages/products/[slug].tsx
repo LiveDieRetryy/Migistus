@@ -137,6 +137,64 @@ interface ProductReview {
   helpful: number;
 }
 
+function DemandPricing({
+  product,
+}: {
+  product: Product;
+}) {
+  const tiers = [...(product.pricingTiers || [])]
+    .map((tier) => ({ minimum: Number(tier.quantity || 1), price: Number(tier.price) }))
+    .filter((tier) => tier.minimum > 0 && tier.price > 0)
+    .sort((a, b) => a.minimum - b.minimum);
+  if (tiers.length === 0) return null;
+
+  const demand = Number(product.pledges || 0);
+  const unlockedTiers = tiers.filter((tier) => demand >= tier.minimum);
+  const currentTier = unlockedTiers[unlockedTiers.length - 1];
+  const nextTier = tiers.find((tier) => demand < tier.minimum);
+  const displayPrice = currentTier?.price || Number(product.price || tiers[0].price);
+  const remaining = nextTier ? Math.max(0, nextTier.minimum - demand) : 0;
+  const progress = nextTier ? Math.min(100, Math.floor((demand / nextTier.minimum) * 100)) : 100;
+
+  return (
+    <div className="rounded-2xl border border-yellow-500/25 bg-yellow-500/5 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-yellow-400">Guild demand price</p>
+          <div className="mt-2 text-3xl font-black text-white">${displayPrice.toFixed(2)}</div>
+          <p className="mt-1 text-sm text-zinc-400">Live price at {demand.toLocaleString()} pledged units</p>
+        </div>
+        {nextTier ? (
+          <div className="text-right">
+            <div className="text-xl font-bold text-green-400">${nextTier.price.toFixed(2)}</div>
+            <div className="text-xs text-zinc-400">next tier at {nextTier.minimum.toLocaleString()}</div>
+          </div>
+        ) : (
+          <div className="rounded-full bg-green-500/15 px-3 py-1 text-sm font-semibold text-green-300">Best guild tier unlocked</div>
+        )}
+      </div>
+      <div className="mt-5 h-2 overflow-hidden rounded-full bg-zinc-800">
+        <div className="h-full rounded-full bg-gradient-to-r from-yellow-500 to-green-400" style={{ width: `${progress}%` }} />
+      </div>
+      <div className="mt-2 flex justify-between text-xs text-zinc-500">
+        <span>{demand.toLocaleString()} pledged</span>
+        <span>{nextTier ? `${remaining.toLocaleString()} more to unlock $${nextTier.price.toFixed(2)}` : 'All pricing tiers unlocked'}</span>
+      </div>
+      <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {tiers.map((tier) => {
+          const unlocked = demand >= tier.minimum;
+          return (
+            <div key={tier.minimum} className={`rounded-lg border p-3 text-center ${unlocked ? 'border-green-500/30 bg-green-500/10' : 'border-zinc-700 bg-zinc-900/50'}`}>
+              <div className={`text-sm font-bold ${unlocked ? 'text-green-300' : 'text-zinc-300'}`}>${tier.price.toFixed(2)}</div>
+              <div className="text-[11px] text-zinc-500">{tier.minimum.toLocaleString()}+ units</div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 interface ChatMessage {
   id: number;
   userId: string;
@@ -393,6 +451,15 @@ export default function ProductPage() {
       }
       
       setProduct(productData);
+      fetch('/api/launch-funnel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: productData.id,
+          eventType: 'view',
+          anonymousId: crypto.randomUUID?.(),
+        }),
+      }).catch(() => undefined);
       
       // Check if user has voted for this product
       if (isAuthenticated && user) {
@@ -1848,6 +1915,24 @@ export default function ProductPage() {
               )}
             </div>
           )}
+
+          {/* Stock Status */}
+          <DemandPricing product={product} />
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-4">
+              <div className="text-sm font-bold text-blue-300">MIGISTUS verified supplier</div>
+              <div className="mt-1 text-xs leading-relaxed text-zinc-400">{product.supplier?.verified ? 'Business and supplier application approved by MIGISTUS.' : 'Supplier review is required before launch.'}</div>
+            </div>
+            <div className="rounded-xl border border-green-500/20 bg-green-500/5 p-4">
+              <div className="text-sm font-bold text-green-300">Launch protection</div>
+              <div className="mt-1 text-xs leading-relaxed text-zinc-400">Community launch, capacity, and product details are reviewed before purchase opens.</div>
+            </div>
+            <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-4">
+              <div className="text-sm font-bold text-purple-300">Clear fulfillment</div>
+              <div className="mt-1 text-xs leading-relaxed text-zinc-400">{product.shipping?.estimatedDays ? `Estimated shipping: ${product.shipping.estimatedDays} days.` : 'Shipping timing is shown before checkout.'} {product.returnPolicy ? 'Return terms are published.' : ''}</div>
+            </div>
+          </div>
 
           {/* Stock Status */}
           {product.stock !== undefined && (

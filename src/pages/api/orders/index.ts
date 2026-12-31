@@ -44,12 +44,6 @@ export default async function handler(
         return res.status(400).json({ error: 'Items are required' });
       }
 
-      if (req.body.useWallet !== true) {
-        return res.status(409).json({
-          error: 'Only wallet-funded orders are currently supported'
-        });
-      }
-
       let normalizedItems;
       let totalAmount;
       try {
@@ -60,6 +54,12 @@ export default async function handler(
             name: String(product.name),
             image: product.image ? String(product.image) : undefined,
             price: product.price,
+            pledges: product.pledges,
+            pricingTiers: product.pricing_tiers,
+            stage: product.stage,
+            status: product.status,
+            stock: product.details?.stock ?? product.details?.stockAvailable,
+            maxPerGuildMember: product.details?.maxPerGuildMember,
           } : null;
         });
         normalizedItems = pricedOrder.items;
@@ -69,6 +69,15 @@ export default async function handler(
           return res.status(400).json({ error: error.message });
         }
         throw error;
+      }
+      if (req.body.quote === true) {
+        return res.status(200).json({ items: normalizedItems, totalAmount });
+      }
+
+      if (req.body.useWallet !== true) {
+        return res.status(409).json({
+          error: 'Only wallet-funded orders are currently supported'
+        });
       }
 
       // Generate order number
@@ -81,6 +90,30 @@ export default async function handler(
         shippingAddress,
         billingAddress,
         notes
+      });
+      await db.recordOrderFulfillmentEvent({
+        orderId: Number(order.id),
+        status: 'pending',
+        note: 'Payment received; order is entering fulfillment',
+        actorId: session.userId,
+      });
+      for (const item of normalizedItems) {
+        await db.createLaunchFunnelEvent({
+          userId: session.userId,
+          productId: item.productId,
+          eventType: 'purchase',
+          metadata: { orderId: order.id, quantity: item.quantity, chargedAmount: item.totalPrice },
+        });
+      }
+      await db.createNotification({
+        userId: session.userId,
+        type: 'order_update',
+        title: 'Order confirmed',
+        message: `Order ${orderNumber} is paid and entering fulfillment.`,
+        actionUrl: '/account/orders',
+        actionText: 'View order',
+        metadata: { orderId: order.id, orderNumber },
+        priority: 'normal',
       });
 
       // Send order confirmation email

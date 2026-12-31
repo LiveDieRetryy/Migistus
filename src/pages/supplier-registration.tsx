@@ -287,8 +287,13 @@ export default function SupplierRegistrationPage() {
                 className="mt-0.5 h-4 w-4 accent-yellow-500"
               />
               <span>
-                I confirm this information is accurate, the supplied links may be reviewed by MIGISTUS,
-                and the applying business owns or is authorized to sell and fulfill these products.
+                I have read and agree to the <Link href="/terms" target="_blank" className="text-yellow-400 underline">MIGISTUS Terms of Service</Link> and <Link href="/privacy" target="_blank" className="text-yellow-400 underline">Privacy Policy</Link>.
+                This application acknowledgement covers accurate information, document and identity
+                review, supplier privacy and business-data processing, escrow launch rules, the
+                cancellation cutoff after settlement, staff exception review, and the requirement to
+                honor committed final pricing and fulfillment terms if approved. I confirm the
+                business is authorized to sell and fulfill the submitted products. A separate Supplier
+                Agreement must still be accepted after staff approval.
               </span>
             </label>
 

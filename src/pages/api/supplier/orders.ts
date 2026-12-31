@@ -27,10 +27,32 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         trackingNumber,
       });
       if (!order) return res.status(404).json({ error: 'Supplier order not found' });
+      await db.recordOrderFulfillmentEvent({
+        orderId,
+        status,
+        trackingNumber,
+        actorId: session.userId,
+      });
+      const preferences = await db.getNotificationPreferences(Number(order.user_id));
+      if (preferences?.notify_on_orders !== false) {
+        await db.createNotification({
+          userId: Number(order.user_id),
+          type: 'order_update',
+          title: `Order ${status}`,
+          message: trackingNumber
+            ? `Your order status is now ${status}. Tracking: ${trackingNumber}`
+            : `Your order status is now ${status}.`,
+          actionUrl: '/account/orders',
+          actionText: 'View order',
+          metadata: { orderId, status, trackingNumber },
+          priority: 'normal',
+        });
+      }
       return res.status(200).json({ order });
     }
     const orders = await db.getSupplierOrders(session.userId);
-    return res.status(200).json({ orders });
+    const payouts = await db.getSupplierPayouts(session.userId);
+    return res.status(200).json({ orders, payouts });
   } catch (error) {
     console.error('Failed to load supplier orders:', error);
     return res.status(500).json({ error: 'Failed to load supplier orders' });

@@ -93,6 +93,7 @@ export default function KingdomAnalytics() {
     engagement: { dailyActiveUsers: 0, avgSessionTime: 0, bounceRate: 0 }
   });
   const [systemMetrics, setSystemMetrics] = useState<SystemMetrics | null>(null);
+  const [launchFunnels, setLaunchFunnels] = useState<any[]>([]);
   const [frontendAnalytics, setFrontendAnalytics] = useState<FrontendAnalytics | null>(null);
   const [timeRange, setTimeRange] = useState('7d');
   const [metricsWindow, setMetricsWindow] = useState(60000); // 1 minute
@@ -177,6 +178,11 @@ export default function KingdomAnalytics() {
           bounceRate: 0.35
         }
       });
+      const funnelResponse = await fetch('/api/admin/launch-funnel');
+      if (funnelResponse.ok) {
+        const funnelData = await funnelResponse.json();
+        setLaunchFunnels(funnelData.products || []);
+      }
     } catch (error) {
       console.error('Failed to load analytics data:', error);
     }
@@ -308,6 +314,29 @@ export default function KingdomAnalytics() {
 
         {/* Detailed Analytics Sections */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="col-span-full rounded-lg border border-yellow-500 bg-zinc-900 p-6">
+            <h3 className="mb-4 text-xl font-semibold text-yellow-400">Community Launch Funnel</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="text-zinc-400">
+                  <tr><th className="p-2">Product</th><th className="p-2">Views</th><th className="p-2">Votes</th><th className="p-2">Pledges</th><th className="p-2">Checkout</th><th className="p-2">Purchase</th><th className="p-2">Conversion</th></tr>
+                </thead>
+                <tbody>
+                  {launchFunnels.map((product) => (
+                    <tr key={product.id} className="border-t border-zinc-800">
+                      <td className="p-2 font-medium text-white">{product.name}</td>
+                      <td className="p-2">{product.views}</td>
+                      <td className="p-2">{product.votes}</td>
+                      <td className="p-2">{product.pledges}</td>
+                      <td className="p-2">{product.checkouts}</td>
+                      <td className="p-2">{product.purchases}</td>
+                      <td className="p-2 text-green-400">{(Number(product.purchaseRate || 0) * 100).toFixed(1)}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
           
           {/* Voting Analytics */}
           <div className="bg-zinc-900 border border-yellow-500 rounded-lg p-6">

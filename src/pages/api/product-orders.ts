@@ -138,6 +138,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!existingOrder && session.tier !== 'Admin') {
         return res.status(403).json({ error: 'Forbidden' });
       }
+      if (existingOrder?.cancellation_locked && session.tier !== 'Admin') {
+        return res.status(409).json({
+          error: 'This guild launch is complete. Customer cancellation is closed; submit a support/refund request for review.',
+          code: 'SETTLEMENT_LOCKED',
+        });
+      }
 
       const updatedOrder = await db.updateProductOrderStatus(orderId as string, 'cancelled');
       
@@ -151,6 +157,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(405).json({ error: 'Method not allowed' });
   } catch (error) {
     console.error('Product orders API error:', error);
+    if (error instanceof Error && error.message.includes('locked because the guild launch is complete')) {
+      return res.status(409).json({
+        error: error.message,
+        code: 'SETTLEMENT_LOCKED',
+      });
+    }
     return res.status(500).json({ error: 'Internal server error' });
   }
 }

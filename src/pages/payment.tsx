@@ -3,6 +3,40 @@ import Head from "next/head";
 import MainNavbar from "@/components/nav/MainNavbar";
 import { useRouter } from "next/router";
 import { useAuth } from "@/context/AuthContext";
+import { loadStripe } from '@stripe/stripe-js';
+import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
+
+const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+  ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
+  : null;
+
+function StripePaymentConfirm({ onError }: { onError: (message: string) => void }) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [submitting, setSubmitting] = useState(false);
+
+  return (
+    <button
+      type="button"
+      disabled={!stripe || !elements || submitting}
+      onClick={async () => {
+        if (!stripe || !elements) return;
+        setSubmitting(true);
+        const result = await stripe.confirmPayment({
+          elements,
+          confirmParams: {
+            return_url: `${window.location.origin}/account/orders?payment=complete`,
+          },
+        });
+        if (result.error) onError(result.error.message || 'Card payment failed');
+        setSubmitting(false);
+      }}
+      className="mt-5 w-full rounded bg-yellow-400 py-3 font-bold text-black hover:bg-yellow-300 disabled:opacity-50"
+    >
+      {submitting ? 'Confirming Payment...' : 'Pay with Card'}
+    </button>
+  );
+}
 
 export default function PaymentPage() {
   const [pledge, setPledge] = useState<any>(null);
@@ -22,6 +56,10 @@ export default function PaymentPage() {
   const [walletToUse, setWalletToUse] = useState<string>("");
   const [walletApplied, setWalletApplied] = useState(false);
   const [quantity, setQuantity] = useState<number>(1);
+  const [serverTotal, setServerTotal] = useState<number>(0);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [stripeClientSecret, setStripeClientSecret] = useState('');
+  const [startingStripe, setStartingStripe] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -43,6 +81,44 @@ export default function PaymentPage() {
     }
   }, [router, user]);
 
+  useEffect(() => {
+    if (!pledge?.productId) return;
+    let cancelled = false;
+    const loadQuote = async () => {
+      setQuoteLoading(true);
+      try {
+        const response = await fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            quote: true,
+            items: [{ productId: pledge.productId, quantity }],
+          }),
+        });
+        const data = await response.json();
+        if (response.ok && !cancelled) setServerTotal(Number(data.totalAmount || 0));
+        else if (!cancelled) setCardError(data.error || 'Unable to price this order');
+      } catch {
+        if (!cancelled) setCardError('Unable to verify the current group-buy price');
+      } finally {
+        if (!cancelled) setQuoteLoading(false);
+      }
+    };
+    loadQuote();
+    return () => {
+      cancelled = true;
+    };
+  }, [pledge?.productId, quantity]);
+  useEffect(() => {
+    if (!pledge?.productId) return;
+    fetch('/api/launch-funnel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ productId: pledge.productId, eventType: 'checkout', metadata: { quantity } }),
+    }).catch(() => undefined);
+  }, [pledge?.productId]);
+
   if (!pledge) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-black text-yellow-400">
@@ -51,7 +127,8 @@ export default function PaymentPage() {
     );
   }
 
-  const total = (typeof pledge.price === "number" ? pledge.price : 0) * quantity;
+  const fallbackTotal = (typeof pledge.price === "number" ? pledge.price : 0) * quantity;
+  const total = serverTotal || fallbackTotal;
   const walletAvailable = walletBalance;
   const walletValue = walletApplied ? (parseFloat(walletToUse) || 0) : 0;
   const maxWallet = Math.min(walletAvailable, total);
@@ -94,6 +171,7 @@ export default function PaymentPage() {
 
   const handlePayment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (paymentMethod === 'card') return;
     
     try {
       if (paymentMethod !== "wallet" || walletValue < total) {
@@ -140,6 +218,42 @@ export default function PaymentPage() {
     } catch (error) {
       console.error("Payment error:", error);
       setCardError(error instanceof Error ? error.message : "Payment failed");
+    }
+  };
+
+  const startStripePayment = async () => {
+    if (!stripePromise) {
+      setCardError('Card checkout is not configured.');
+      return;
+    }
+    setStartingStripe(true);
+    setCardError('');
+    try {
+      const response = await fetch('/api/orders/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          items: [{ productId: pledge.productId, quantity }],
+          walletAmount: walletValue,
+          shippingAddress: shipping,
+          useWallet: walletValue > 0,
+          notes: 'Created from guild payment page',
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to create card checkout');
+      localStorage.setItem('lastPledge', JSON.stringify({
+        ...pledge,
+        quantity,
+        walletUsed: walletValue,
+        orderId: data.order?.id,
+      }));
+      setStripeClientSecret(data.clientSecret);
+    } catch (error) {
+      setCardError(error instanceof Error ? error.message : 'Unable to create card checkout');
+    } finally {
+      setStartingStripe(false);
     }
   };
 
@@ -229,6 +343,53 @@ export default function PaymentPage() {
                       </div>
                     </div>
                   )}
+                  <label className="flex items-center gap-2 mb-2 mt-3">
+                    <input
+                      type="radio"
+                      name="payment"
+                      value="card"
+                      checked={paymentMethod === "card"}
+                      onChange={() => setPaymentMethod("card")}
+                      className="w-5 h-5"
+                    />
+                    Credit/Debit Card
+                    <span className="text-xs text-zinc-400">Secure Stripe checkout</span>
+                  </label>
+                  {paymentMethod === 'card' && (
+                    <div className="rounded-lg border border-zinc-700 bg-zinc-950/40 p-4">
+                      <p className="text-sm text-zinc-400">
+                        Any wallet amount selected below is applied first. The remaining guild price is charged securely by Stripe.
+                      </p>
+                      <div className="mt-3 flex gap-2">
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          max={maxWallet}
+                          value={walletToUse}
+                          onChange={handleWalletChange}
+                          className="w-full px-3 py-2 rounded bg-zinc-800 border border-yellow-400/20 text-white"
+                          placeholder="Wallet amount for split payment"
+                        />
+                        <button type="button" onClick={handleAddWallet} className="rounded bg-yellow-500 px-3 font-semibold text-black">Apply</button>
+                      </div>
+                      {!stripeClientSecret ? (
+                        <button
+                          type="button"
+                          onClick={startStripePayment}
+                          disabled={startingStripe || quoteLoading}
+                          className="mt-4 w-full rounded bg-yellow-500 py-3 font-bold text-black hover:bg-yellow-400 disabled:opacity-50"
+                        >
+                          {startingStripe ? 'Preparing Secure Payment...' : `Continue to Card Payment ($${totalDue.toFixed(2)})`}
+                        </button>
+                      ) : stripePromise && (
+                        <Elements stripe={stripePromise} options={{ clientSecret: stripeClientSecret, appearance: { theme: 'night' } }}>
+                          <div className="mt-4"><PaymentElement /></div>
+                          <StripePaymentConfirm onError={setCardError} />
+                        </Elements>
+                      )}
+                    </div>
+                  )}
             </div>
             {cardError && (
               <div className="text-red-400 text-sm mt-1 mb-4">{cardError}</div>
@@ -297,12 +458,13 @@ export default function PaymentPage() {
               )}
             </div>
 
-            <button
+            {paymentMethod === 'wallet' && <button
               type="submit"
-              className="w-full bg-yellow-400 hover:bg-yellow-300 text-black font-bold py-3 rounded transition"
+              disabled={quoteLoading}
+              className="w-full bg-yellow-400 hover:bg-yellow-300 disabled:opacity-50 text-black font-bold py-3 rounded transition"
             >
-              Pay & Complete Pledge
-            </button>
+            {quoteLoading ? 'Verifying Guild Price...' : 'Pay & Complete Pledge'}
+            </button>}
           </form>
         </div>
       </div>

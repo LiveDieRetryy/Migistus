@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { OrderValidationError, resolveOrderItems } from '../src/lib/orders';
+import { calculateEscrowRefund, canCustomerCancelOrder, OrderValidationError, resolveDemandPrice, resolveOrderItems } from '../src/lib/orders';
 
 const products = new Map([
-  [1, { id: 1, name: 'Server product', image: '/server.png', price: 19.99 }],
+  [1, { id: 1, name: 'Server product', image: '/server.png', price: 19.99, stage: 'community-drops' }],
 ]);
 
 test('order pricing comes from the server product record', async () => {
@@ -33,4 +33,33 @@ test('invalid quantities and unavailable products are rejected', async () => {
     resolveOrderItems([{ productId: 999, quantity: 1 }], async () => null),
     OrderValidationError
   );
+});
+
+test('order pricing uses the highest unlocked demand tier', () => {
+  const price = resolveDemandPrice({
+    id: 1,
+    name: 'Guild product',
+    price: 100,
+    pledges: 55,
+    pricingTiers: [
+      { quantity: 1, price: 100 },
+      { quantity: 25, price: 90 },
+      { quantity: 50, price: 80 },
+      { quantity: 100, price: 70 },
+    ],
+  });
+
+  assert.equal(price, 80);
+});
+
+test('escrow refunds only the price reduction and never creates a debt', () => {
+  assert.equal(calculateEscrowRefund(100, 80), 20);
+  assert.equal(calculateEscrowRefund(80, 100), 0);
+});
+
+test('customer cancellation closes after settlement or shipment', () => {
+  assert.equal(canCustomerCancelOrder({ status: 'pending', escrow_status: 'reserved' }), true);
+  assert.equal(canCustomerCancelOrder({ status: 'processing', escrow_status: 'settled' }), false);
+  assert.equal(canCustomerCancelOrder({ status: 'shipped', escrow_status: 'reserved' }), false);
+  assert.equal(canCustomerCancelOrder({ status: 'pending', settlement_locked: true }), false);
 });

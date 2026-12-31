@@ -1,0 +1,83 @@
+import { NextApiRequest, NextApiResponse } from 'next';
+import { sql } from '@vercel/postgres';
+import { requireAdmin } from '@/lib/session';
+
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const session = await requireAdmin(req, res);
+  if (!session) return;
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', ['GET']);
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const result = await sql`
+    SELECT
+      (SELECT COUNT(*)::int FROM supplier_applications WHERE status IN ('pending', 'revision-requested')) AS supplier_applications,
+      (SELECT COUNT(*)::int FROM products WHERE status IN ('pending', 'pending-review')) AS product_reviews,
+      (SELECT COUNT(*)::int FROM supplier_document_requests WHERE status = 'submitted') AS document_reviews,
+      (SELECT COUNT(*)::int FROM refunds WHERE status = 'pending') AS refunds,
+      (SELECT COUNT(*)::int FROM reports WHERE status = 'pending') AS reports,
+      (SELECT COUNT(*)::int FROM email_queue WHERE status = 'failed') AS failed_emails,
+      (SELECT COUNT(*)::int FROM supplier_profiles WHERE is_verified = true AND is_active = false) AS suspended_suppliers
+  `;
+  const recent = await sql`
+    (
+      SELECT 'supplier-application' AS kind, a.id::text AS reference_id,
+        a.company_name AS title, a.status, a.submitted_at AS created_at,
+        '/kingdom/suppliers' AS href
+      FROM supplier_applications a
+      WHERE a.status IN ('pending', 'revision-requested')
+      ORDER BY a.submitted_at
+      LIMIT 10
+    )
+    UNION ALL
+    (
+      SELECT 'product-review', p.id::text, p.name, p.status, p.created_at,
+        '/kingdom/supplier-products'
+      FROM products p
+      WHERE p.status IN ('pending', 'pending-review')
+      ORDER BY p.created_at
+      LIMIT 10
+    )
+    UNION ALL
+    (
+      SELECT 'refund', r.id::text, 'Refund request $' || r.amount, r.status, r.requested_at,
+        '/kingdom/refunds'
+      FROM refunds r
+      WHERE r.status = 'pending'
+      ORDER BY r.requested_at
+      LIMIT 10
+    )
+    UNION ALL
+    (
+      SELECT 'report', r.id::text, COALESCE(r.reason, 'Member report'), r.status, r.created_at,
+        '/moderation'
+      FROM reports r
+      WHERE r.status = 'pending'
+      ORDER BY r.created_at
+      LIMIT 10
+    )
+    UNION ALL
+    (
+      SELECT 'document', d.id::text, d.title, d.status, d.updated_at,
+        '/kingdom/suppliers'
+      FROM supplier_document_requests d
+      WHERE d.status = 'submitted'
+      ORDER BY d.updated_at
+      LIMIT 10
+    )
+    ORDER BY created_at ASC
+    LIMIT 30
+  `;
+
+  const counts = result.rows[0];
+  const now = Date.now();
+  return res.status(200).json({
+    counts,
+    queue: recent.rows.map((item) => ({
+      ...item,
+      overdue: now - new Date(item.created_at).getTime() > 72 * 60 * 60 * 1000,
+      ageHours: Math.max(0, Math.floor((now - new Date(item.created_at).getTime()) / 3600000)),
+    })),
+  });
+}

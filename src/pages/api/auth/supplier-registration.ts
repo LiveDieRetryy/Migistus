@@ -6,6 +6,7 @@ import { emitNotification } from '@/utils/socketEmitter';
 import { emailTemplates, sendEmail } from '@/lib/email';
 import { randomInt } from 'crypto';
 import { validateNewPassword } from '@/lib/passwords';
+const CURRENT_SUPPLIER_APPLICATION_TERMS_VERSION = '2026-12-30';
 
 function generateVerificationCode() {
   return randomInt(100000, 1000000).toString();
@@ -209,6 +210,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           termsAccepted: true,
           termsAcceptedAt: new Date().toISOString(),
         },
+        termsVersion: CURRENT_SUPPLIER_APPLICATION_TERMS_VERSION,
+        termsAcceptedAt: new Date().toISOString(),
+        termsAcceptedIp: getClientIp(req),
       });
       await db.createSupplierProfile(supplierUser.id, {
         companyName,

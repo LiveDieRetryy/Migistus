@@ -58,6 +58,19 @@ export default async function handler(
       if (!status) {
         return res.status(400).json({ error: 'Status is required' });
       }
+      if (status === 'cancelled') {
+        const existing = await db.getOrder(Number(id));
+        if (
+          existing?.settlement_locked
+          || existing?.escrow_status === 'settled'
+          || ['shipped', 'delivered'].includes(existing?.status)
+        ) {
+          return res.status(409).json({
+            error: 'Cancellation is closed for settled or shipped orders. Create a staff-reviewed refund request instead.',
+            code: 'SETTLEMENT_LOCKED',
+          });
+        }
+      }
 
       const data: any = { trackingNumber };
 
@@ -73,6 +86,27 @@ export default async function handler(
 
       if (!order) {
         return res.status(404).json({ error: 'Order not found' });
+      }
+      await db.recordOrderFulfillmentEvent({
+        orderId: Number(id),
+        status,
+        trackingNumber,
+        actorId: session.userId,
+      });
+      const preferences = await db.getNotificationPreferences(Number(order.user_id));
+      if (preferences?.notify_on_orders !== false) {
+        await db.createNotification({
+          userId: Number(order.user_id),
+          type: 'order_update',
+          title: `Order ${status}`,
+          message: trackingNumber
+            ? `Your order was updated to ${status}. Tracking: ${trackingNumber}`
+            : `Your order was updated to ${status}.`,
+          actionUrl: '/account/orders',
+          actionText: 'View order',
+          metadata: { orderId: order.id, status, trackingNumber },
+          priority: 'normal',
+        });
       }
 
       return res.status(200).json({ order });

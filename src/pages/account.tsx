@@ -40,6 +40,7 @@ export default function AccountPage() {
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [recentActivity, setRecentActivity] = useState<any[]>([]);
+  const [pendingPledge, setPendingPledge] = useState<any>(null);
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -49,6 +50,14 @@ export default function AccountPage() {
 
     if (user) {
       loadUserData();
+      const stored = localStorage.getItem('pendingPledge');
+      if (stored) {
+        try {
+          setPendingPledge(JSON.parse(stored));
+        } catch {
+          localStorage.removeItem('pendingPledge');
+        }
+      }
     }
   }, [user, isAuthenticated, authLoading, router]);
 
@@ -218,6 +227,30 @@ export default function AccountPage() {
               </ul>
             </nav>
           </aside>
+          {pendingPledge && (
+            <div className="w-full rounded-2xl border border-yellow-500/30 bg-yellow-500/10 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="font-bold text-yellow-300">Continue your group buy</div>
+                  <div className="mt-1 text-sm text-zinc-300">{pendingPledge.productName} · Quantity {pendingPledge.quantity || 1}</div>
+                  <div className="mt-1 text-xs text-zinc-500">Your pending checkout is saved on this device.</div>
+                </div>
+                <div className="flex gap-2">
+                  <Link href="/payment" className="rounded-lg bg-yellow-500 px-4 py-2 font-bold text-black hover:bg-yellow-400">Resume Checkout</Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      localStorage.removeItem('pendingPledge');
+                      setPendingPledge(null);
+                    }}
+                    className="rounded-lg border border-zinc-700 px-4 py-2 text-zinc-300 hover:bg-zinc-800"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Main Content */}
           <main className="flex-1 w-full space-y-8">

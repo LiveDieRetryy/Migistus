@@ -58,6 +58,12 @@ export default function NotificationPreferences({ className = '' }: Notification
       channels: { inApp: true, email: true, push: true }
     },
     {
+      type: 'order',
+      label: 'Orders & Shipping',
+      description: 'Payment, production, shipment, and delivery updates',
+      channels: { inApp: true, email: true, push: true }
+    },
+    {
       type: 'marketing',
       label: 'Marketing & News',
       description: 'Platform updates and newsletters',
@@ -74,6 +80,7 @@ export default function NotificationPreferences({ className = '' }: Notification
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [digestFrequency, setDigestFrequency] = useState<'realtime' | 'daily' | 'weekly'>('realtime');
 
   // Fetch preferences
   const fetchPreferences = async () => {
@@ -91,6 +98,9 @@ export default function NotificationPreferences({ className = '' }: Notification
         // API returns database preferences object directly (or null if none exist)
         // Map database fields to our preference structure
         if (data && typeof data === 'object') {
+          if (['realtime', 'daily', 'weekly'].includes(data.digest_frequency)) {
+            setDigestFrequency(data.digest_frequency);
+          }
           setPreferences(prev =>
             prev.map(pref => {
               // Map preference types to database fields
@@ -99,6 +109,7 @@ export default function NotificationPreferences({ className = '' }: Notification
                 comment: 'product_comments',
                 product: 'product_launches',
                 message: 'direct_messages',
+                order: 'notify_on_orders',
                 marketing: 'marketing_emails',
                 system: 'system_announcements'
               };
@@ -153,7 +164,8 @@ export default function NotificationPreferences({ className = '' }: Notification
           message: 'direct_messages',
           marketing: 'marketing_emails',
           system: 'system_announcements',
-          like: 'product_votes'
+          like: 'product_votes',
+          order: 'order_updates'
         };
         
         const dbField = dbFieldMap[pref.type];
@@ -161,6 +173,7 @@ export default function NotificationPreferences({ className = '' }: Notification
           apiPreferences[dbField] = pref.channels.inApp || pref.channels.email || pref.channels.push;
         }
       });
+      apiPreferences.digest_frequency = digestFrequency;
       
       const response = await fetch('/api/notifications/preferences', {
         method: 'PUT',
@@ -261,6 +274,20 @@ export default function NotificationPreferences({ className = '' }: Notification
           </div>
 
           {/* Preferences List */}
+          <div className="border-b border-zinc-800 px-6 py-4">
+            <label className="block text-sm font-medium text-white">
+              Non-urgent notification frequency
+              <select
+                value={digestFrequency}
+                onChange={(event) => setDigestFrequency(event.target.value as typeof digestFrequency)}
+                className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-white"
+              >
+                <option value="realtime">As they happen</option>
+                <option value="daily">Daily digest</option>
+                <option value="weekly">Weekly digest</option>
+              </select>
+            </label>
+          </div>
           <div className="divide-y divide-zinc-800">
             {preferences.map((pref) => (
               <div

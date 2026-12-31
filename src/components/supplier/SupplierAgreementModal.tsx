@@ -21,7 +21,11 @@ const standards = [
   },
   {
     title: 'Payouts and commercial terms',
-    text: 'You understand that supplier payouts follow the applicable product approval, delivered-order, refund, tax, and platform terms and may be adjusted for valid refunds or chargebacks.',
+    text: 'You understand that supplier payouts follow the applicable product approval, delivered-order, refund, tax, and platform terms and may be adjusted for valid refunds or chargebacks. Once a guild launch settles, the final price and committed quantity are binding for supplier fulfillment.',
+  },
+  {
+    title: 'Cancellation after launch settlement',
+    text: 'Customer self-cancellation closes when a guild launch settles. You must not cancel committed supplier fulfillment; disputes require MIGISTUS staff review. Product defects, compliance concerns, non-fulfillment, or valid return requests remain subject to the platform refund process.',
   },
   {
     title: 'Customer communication and privacy',

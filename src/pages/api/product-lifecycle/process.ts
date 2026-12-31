@@ -62,6 +62,7 @@ const processProductLifecycle = async (products: any[], config: any) => {
       case "community-drops":
         if (daysSinceStageEntered >= config.community_drops_duration) {
           await db.updateProductStage(product.id, "recently-completed", now.toISOString());
+          await db.settleProductEscrows(product.id);
           promotions.push({
             productId: product.id,
             fromStage: "community-drops",

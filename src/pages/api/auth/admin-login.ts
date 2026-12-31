@@ -5,6 +5,11 @@ import { createSession, setSessionCookie } from "@/lib/session";
 import { sanitizeAdminUser } from "@/lib/userSanitizer";
 import { getClientIp, isRateLimited } from "@/lib/rateLimit";
 import { BCRYPT_COST, needsPasswordRehash } from "@/lib/passwords";
+import { randomInt, randomUUID, createHash } from 'crypto';
+import { sql } from '@vercel/postgres';
+import { sendEmail } from '@/lib/email';
+
+const hashCode = (code: string) => createHash('sha256').update(code).digest('hex');
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -12,9 +17,48 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
   
-  const { username, password } = req.body;
+  const { username, password, challengeId, mfaCode } = req.body;
   if (typeof password !== 'string' || password.length > 128) {
-    return res.status(401).json({ error: "Invalid credentials" });
+    if (!challengeId && !mfaCode) return res.status(401).json({ error: "Invalid credentials" });
+  }
+
+  if (challengeId && mfaCode) {
+    if (!/^\d{6}$/.test(String(mfaCode))) {
+      return res.status(400).json({ error: 'Enter the 6-digit verification code' });
+    }
+    const challenge = await sql`
+      SELECT c.*, u.username, u.email, u.tier
+      FROM admin_mfa_challenges c
+      JOIN users u ON u.id = c.user_id
+      WHERE c.id = ${challengeId}::uuid
+        AND c.used_at IS NULL
+        AND c.expires_at > CURRENT_TIMESTAMP
+      LIMIT 1
+    `;
+    if (!challenge.rows[0]) {
+      return res.status(400).json({ error: 'Verification code expired. Sign in again.' });
+    }
+    const current = challenge.rows[0];
+    if (current.code_hash !== hashCode(String(mfaCode))) {
+      await sql`
+        UPDATE admin_mfa_challenges
+        SET attempts = attempts + 1
+        WHERE id = ${challengeId}::uuid
+      `;
+      if (Number(current.attempts) >= 4) {
+        await sql`UPDATE admin_mfa_challenges SET used_at = CURRENT_TIMESTAMP WHERE id = ${challengeId}::uuid`;
+      }
+      return res.status(401).json({ error: 'Invalid verification code' });
+    }
+    await sql`UPDATE admin_mfa_challenges SET used_at = CURRENT_TIMESTAMP WHERE id = ${challengeId}::uuid`;
+    const token = await createSession(current.user_id, current.username, current.email, current.tier);
+    setSessionCookie(res, token);
+    await db.createAnalyticsEvent({
+      eventType: 'admin_mfa_login',
+      userId: Number(current.user_id),
+      metadata: { challengeId, ip: getClientIp(req) },
+    });
+    return res.status(200).json({ success: true, mfaVerified: true });
   }
 
   if (!username || !password) {
@@ -50,20 +94,25 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       });
     }
 
-    const sessionToken = await createSession(
-      adminUser.id,
-      adminUser.username,
-      adminUser.email,
-      adminUser.tier
-    );
-    setSessionCookie(res, sessionToken);
+    const code = randomInt(100000, 1000000).toString();
+    const challengeId = randomUUID();
+    await sql`
+      INSERT INTO admin_mfa_challenges (id, user_id, code_hash, expires_at)
+      VALUES (${challengeId}::uuid, ${adminUser.id}, ${hashCode(code)}, CURRENT_TIMESTAMP + INTERVAL '10 minutes')
+    `;
+    await sendEmail({
+      to: adminUser.email,
+      subject: 'MIGISTUS Admin Sign-In Verification',
+      text: `Your MIGISTUS admin sign-in code is ${code}. It expires in 10 minutes.`,
+      html: `<p>Your MIGISTUS admin sign-in code is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>This code expires in 10 minutes.</p>`,
+    });
 
     return res.status(200).json({
       success: true,
+      mfaRequired: true,
+      challengeId,
+      maskedEmail: adminUser.email.replace(/(^.).*(@.*$)/, '$1***$2'),
       user: sanitizeAdminUser(adminUser),
-      session: {
-        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-      },
     });
   } catch (error) {
     console.error("Admin login error:", error);

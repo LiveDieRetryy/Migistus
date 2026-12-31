@@ -84,12 +84,33 @@ export default async function handler(
           });
           console.log(`✅ Wallet deposit processed for user ${userId}`);
         }
+        if (type === 'guild_order') {
+          const order = await db.finalizeStripeOrder(paymentIntent.id);
+          await db.recordOrderFulfillmentEvent({
+            orderId: Number(order.id),
+            status: 'pending',
+            note: 'Payment received; pledged price is held in guild escrow',
+            actorId: Number(paymentIntent.metadata.userId),
+          });
+          await db.createNotification({
+            userId: Number(paymentIntent.metadata.userId),
+            type: 'order_update',
+            title: 'Guild order confirmed',
+            message: `Order ${order.order_number} was paid. Your pledge price is held until the final guild price is determined.`,
+            actionUrl: '/account/orders',
+            actionText: 'View order',
+            metadata: { orderId: order.id, paymentIntentId: paymentIntent.id },
+          });
+        }
         break;
       }
 
       case 'payment_intent.payment_failed': {
         const paymentIntent = event.data.object as Stripe.PaymentIntent;
         console.error('❌ Payment failed:', paymentIntent.id, paymentIntent.last_payment_error?.message);
+        if (paymentIntent.metadata.type === 'guild_order') {
+          await db.cancelStripeOrder(paymentIntent.id);
+        }
         break;
       }
 

@@ -12,7 +12,8 @@ interface OrderItem {
   productName: string;
   productImage?: string;
   quantity: number;
-  price: number;
+  unitPrice: number;
+  totalPrice: number;
 }
 
 interface Order {
@@ -36,6 +37,18 @@ interface Order {
   estimatedDelivery?: string;
   createdAt: string;
   updatedAt: string;
+  paymentStatus?: string;
+  chargedAmount?: number;
+  finalAmount?: number;
+  priceAdjustment?: number;
+  escrowStatus?: string;
+  fulfillmentEvents?: Array<{
+    id: number;
+    status: string;
+    trackingNumber?: string;
+    note?: string;
+    createdAt: string;
+  }>;
 }
 
 export default function OrdersPage() {
@@ -87,7 +100,33 @@ export default function OrdersPage() {
 
       if (response.ok) {
         const data = await response.json();
-        setOrders(data.orders || []);
+        setOrders((data.orders || []).map((order: any) => ({
+          id: String(order.id),
+          orderNumber: order.order_number,
+          userId: String(order.user_id),
+          status: order.status,
+          items: (order.order_items || order.items || []).map((item: any) => ({
+            id: String(item.id || item.productId),
+            productId: String(item.productId || item.product_id),
+            productName: item.productName || item.product_name,
+            productImage: item.productImage || item.product_image,
+            quantity: Number(item.quantity || 0),
+            unitPrice: Number(item.unitPrice || item.unit_price || 0),
+            totalPrice: Number(item.totalPrice || item.total_price || 0),
+          })),
+          totalAmount: Number(order.total_amount || 0),
+          shippingAddress: order.shipping_address || {},
+          trackingNumber: order.tracking_number,
+          estimatedDelivery: order.estimated_delivery,
+          createdAt: order.created_at,
+          updatedAt: order.updated_at,
+          paymentStatus: order.payment_status,
+          chargedAmount: Number(order.charged_amount || order.total_amount || 0),
+          finalAmount: Number(order.final_amount || order.total_amount || 0),
+          priceAdjustment: Number(order.price_adjustment || 0),
+          escrowStatus: order.escrow_status,
+          fulfillmentEvents: order.fulfillment_events || [],
+        })));
       } else {
         console.error("Failed to load orders");
         setOrders([]);
@@ -316,8 +355,14 @@ export default function OrdersPage() {
                       </div>
                       <div className="text-right">
                         <div className="text-2xl font-bold text-yellow-400">
-                          ${order.totalAmount.toFixed(2)}
+                          ${Number(order.finalAmount || order.totalAmount).toFixed(2)}
                         </div>
+                        {order.escrowStatus === 'reserved' && (
+                          <p className="text-xs text-yellow-300">Pledge amount held: ${Number(order.chargedAmount || order.totalAmount).toFixed(2)}</p>
+                        )}
+                        {order.priceAdjustment && order.priceAdjustment > 0 && (
+                          <p className="text-xs text-green-400">${order.priceAdjustment.toFixed(2)} returned to wallet</p>
+                        )}
                         <p className="text-sm text-gray-400">
                           {order.items.length} item{order.items.length !== 1 ? 's' : ''}
                         </p>
@@ -344,13 +389,30 @@ export default function OrdersPage() {
                             <p className="text-sm text-gray-400">Quantity: {item.quantity}</p>
                           </div>
                           <div className="text-right">
-                            <div className="font-semibold text-yellow-400">${item.price.toFixed(2)}</div>
+                            <div className="font-semibold text-yellow-400">${item.totalPrice.toFixed(2)}</div>
+                            <div className="text-xs text-zinc-500">${item.unitPrice.toFixed(2)} each</div>
                           </div>
                         </div>
                       ))}
                     </div>
 
                     {/* Shipping Info */}
+                    {order.fulfillmentEvents && order.fulfillmentEvents.length > 0 && (
+                      <div className="mb-4 rounded-lg border border-zinc-700 bg-black/20 p-4">
+                        <p className="mb-3 text-sm font-semibold text-zinc-300">Fulfillment timeline</p>
+                        <div className="space-y-2">
+                          {order.fulfillmentEvents.map((event) => (
+                            <div key={event.id} className="flex items-start justify-between gap-4 text-sm">
+                              <div>
+                                <span className="font-medium capitalize text-white">{event.status}</span>
+                                {event.trackingNumber && <span className="ml-2 text-yellow-400">{event.trackingNumber}</span>}
+                              </div>
+                              <span className="text-xs text-zinc-500">{new Date(event.createdAt).toLocaleString()}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-4 pt-4 border-t border-zinc-800">
                       {order.trackingNumber && (
                         <div className="flex-1 min-w-[200px]">
@@ -392,7 +454,7 @@ export default function OrdersPage() {
                       </Link>
                       {order.trackingNumber && (
                         <a
-                          href={`https://www.track.com/${order.trackingNumber}`}
+                          href={`https://www.google.com/search?q=${encodeURIComponent(order.trackingNumber + ' tracking')}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="flex items-center gap-2 px-4 py-2 bg-zinc-800 text-zinc-300 rounded-lg font-semibold hover:bg-zinc-700 transition-colors"

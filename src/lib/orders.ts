@@ -8,6 +8,17 @@ interface OrderProduct {
   name: string;
   image?: string | null;
   price: number | string;
+  pledges?: number | string;
+  pricingTiers?: Array<{
+    min?: number;
+    max?: number;
+    quantity?: number;
+    price: number | string;
+  }> | string;
+  stage?: string;
+  status?: string;
+  stock?: number | string;
+  maxPerGuildMember?: number | string;
 }
 
 export interface PricedOrderItem {
@@ -17,6 +28,56 @@ export interface PricedOrderItem {
   quantity: number;
   unitPrice: number;
   totalPrice: number;
+  finalUnitPrice?: number;
+  finalTotalPrice?: number;
+  priceAdjustment?: number;
+}
+
+export function calculateEscrowRefund(chargedAmount: number, finalAmount: number): number {
+  return Math.max(0, Math.round((chargedAmount - finalAmount) * 100) / 100);
+}
+
+export function canCustomerCancelOrder(order: {
+  settlement_locked?: boolean;
+  escrow_status?: string;
+  status?: string;
+}): boolean {
+  return !order.settlement_locked
+    && order.escrow_status !== 'settled'
+    && !['shipped', 'delivered', 'cancelled'].includes(String(order.status));
+}
+
+export function resolveDemandPrice(product: OrderProduct): number {
+  const basePrice = Number(product.price);
+  if (!Number.isFinite(basePrice) || basePrice <= 0) {
+    throw new OrderValidationError('Product is not available for purchase');
+  }
+
+  let tiers = product.pricingTiers;
+  if (typeof tiers === 'string') {
+    try {
+      tiers = JSON.parse(tiers);
+    } catch {
+      tiers = [];
+    }
+  }
+  if (!Array.isArray(tiers)) return Math.round(basePrice * 100) / 100;
+
+  const demand = Number(product.pledges || 0);
+  const eligible = tiers
+    .map((tier) => ({
+      minimum: Number(tier.min ?? tier.quantity ?? 1),
+      price: Number(tier.price),
+    }))
+    .filter((tier) =>
+      Number.isFinite(tier.minimum)
+      && Number.isFinite(tier.price)
+      && tier.price > 0
+      && demand >= tier.minimum
+    )
+    .sort((a, b) => b.minimum - a.minimum);
+
+  return Math.round((eligible[0]?.price ?? basePrice) * 100) / 100;
 }
 
 export async function resolveOrderItems(
@@ -40,12 +101,22 @@ export async function resolveOrderItems(
     }
 
     const product = await getProduct(productId);
-    const serverPrice = Number(product?.price);
-    if (!product || !Number.isFinite(serverPrice) || serverPrice <= 0) {
+    if (!product) {
       throw new OrderValidationError(`Product ${productId} is not available for purchase`);
     }
+    if (!['community-drops', 'live'].includes(String(product.stage || product.status || ''))) {
+      throw new OrderValidationError(`Product ${productId} is not currently available for purchase`);
+    }
+    const stock = Number(product.stock);
+    if (Number.isFinite(stock) && stock >= 0 && quantity > stock) {
+      throw new OrderValidationError(`Only ${stock} units of product ${productId} are available`);
+    }
+    const maxPerGuildMember = Number(product.maxPerGuildMember);
+    if (Number.isFinite(maxPerGuildMember) && maxPerGuildMember > 0 && quantity > maxPerGuildMember) {
+      throw new OrderValidationError(`The limit for product ${productId} is ${maxPerGuildMember} per member`);
+    }
 
-    const unitPrice = Math.round(serverPrice * 100) / 100;
+    const unitPrice = resolveDemandPrice(product);
     normalizedItems.push({
       productId,
       productName: product.name,

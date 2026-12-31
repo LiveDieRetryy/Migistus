@@ -30,6 +30,7 @@ export default function SupplierDashboard() {
   const [statsError, setStatsError] = useState('');
   const [products, setProducts] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
+  const [payouts, setPayouts] = useState<any[]>([]);
   const [approvalStatus, setApprovalStatus] = useState<'approved' | 'pending-review' | 'pending' | 'rejected' | 'revision-requested' | 'suspended'>('pending-review');
   const [suspensionReason, setSuspensionReason] = useState('');
   const [applicationReviewNotes, setApplicationReviewNotes] = useState('');
@@ -108,6 +109,7 @@ export default function SupplierDashboard() {
       if (orderResponse.ok) {
         const orderData = await orderResponse.json();
         setOrders(orderData.orders || []);
+        setPayouts(orderData.payouts || []);
       }
       const messageResponse = await fetch('/api/messages/conversations', { credentials: 'include' });
       if (messageResponse.ok) {
@@ -303,6 +305,26 @@ export default function SupplierDashboard() {
                               Latest: {request.submissions[0].originalName}
                             </div>
                           )}
+
+                          {payouts.length > 0 && (
+                            <div className="mb-8 rounded-lg border border-green-500/20 bg-zinc-900/50 p-6">
+                              <h3 className="text-xl font-bold text-white">Supplier Payouts</h3>
+                              <div className="mt-4 space-y-3">
+                                {payouts.slice(0, 10).map((payout) => (
+                                  <div key={payout.id} className="flex items-center justify-between rounded-lg bg-zinc-800/50 p-4">
+                                    <div>
+                                      <div className="font-semibold text-white">{payout.order_number || `Order ${payout.order_id}`}</div>
+                                      <div className="text-xs text-zinc-500">Gross ${Number(payout.gross_amount || 0).toFixed(2)} · Fee ${Number(payout.platform_fee || 0).toFixed(2)}</div>
+                                    </div>
+                                    <div className="text-right">
+                                      <div className="font-bold text-green-400">${Number(payout.net_amount || payout.amount || 0).toFixed(2)}</div>
+                                      <div className="text-xs capitalize text-zinc-400">{payout.status}</div>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -422,6 +444,9 @@ export default function SupplierDashboard() {
               <Link href="/supplier-guide" className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-2 font-semibold text-yellow-300 hover:bg-yellow-500/20">
                 Supplier Launch Guide
               </Link>
+              <Link href="/api/supplier/manifest" className="rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-2 font-semibold text-green-300 hover:bg-green-500/20">
+                Download Shipping Manifest
+              </Link>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <button 
@@ -494,6 +519,12 @@ export default function SupplierDashboard() {
                                 </div>
                                 <div className="text-right">
                                   <div className="text-sm font-medium text-yellow-400">{order.payment_status}</div>
+                                  <div className="text-xs text-zinc-400">Charged ${Number(order.charged_amount || order.total_amount || 0).toFixed(2)}</div>
+                                  <div className="text-xs text-green-400">
+                                    Final ${Number(order.final_amount || order.total_amount || 0).toFixed(2)}
+                                  </div>
+                                  <div className="text-xs capitalize text-blue-300">{order.escrow_status || 'reserved'} funds</div>
+                                  <div className="text-xs text-zinc-500">{order.shipping_address?.city || ''} {order.shipping_address?.state || ''}</div>
                                   <div className="text-xs text-zinc-500">{order.status}</div>
                                   <button
                                     type="button"
@@ -537,6 +568,7 @@ export default function SupplierDashboard() {
                       <div>{product.metrics?.weightedVotes || 0} weighted votes</div>
                       <div>{product.metrics?.totalPledges || 0} pledges</div>
                       <div>${Number(product.metrics?.estimatedRevenue || 0).toLocaleString()} est. revenue</div>
+                      <div className="font-semibold text-yellow-300">${Number(product.metrics?.currentUnitPrice || 0).toFixed(2)} current guild price</div>
                     </div>
                   </div>
                   {product.colors?.length > 0 && (

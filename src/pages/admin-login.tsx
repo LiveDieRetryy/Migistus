@@ -8,6 +8,9 @@ export default function AdminLoginPage() {
   const [form, setForm] = useState({ username: "", password: "" });
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [challengeId, setChallengeId] = useState('');
+  const [mfaCode, setMfaCode] = useState('');
+  const [maskedEmail, setMaskedEmail] = useState('');
   const router = useRouter();
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -29,9 +32,17 @@ export default function AdminLoginPage() {
     const res = await fetch("/api/auth/admin-login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
+      body: JSON.stringify(challengeId
+        ? { challengeId, mfaCode }
+        : form),
     });
     if (res.ok) {
+      const data = await res.json();
+      if (data.mfaRequired) {
+        setChallengeId(data.challengeId);
+        setMaskedEmail(data.maskedEmail);
+        return;
+      }
       // Track successful admin login
       activityTracker.trackAdminAction("admin_login_success", {
         username: form.username,
@@ -65,6 +76,21 @@ export default function AdminLoginPage() {
             Admin Sign In
           </h1>
           {error && <div className="text-red-400 mb-4">{error}</div>}
+          {challengeId ? (
+            <>
+              <p className="mb-4 text-sm text-zinc-300">A verification code was sent to {maskedEmail}.</p>
+              <label className="block mb-1">6-digit verification code</label>
+              <input
+                value={mfaCode}
+                onChange={(event) => setMfaCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                inputMode="numeric"
+                maxLength={6}
+                required
+                className="w-full px-3 py-4 mb-5 rounded bg-zinc-800 border border-zinc-700 text-center text-2xl tracking-[.4em] text-white"
+              />
+            </>
+          ) : (
+          <>
           <div className="mb-4">
             <label className="block mb-1">Username</label>
             <input
@@ -76,6 +102,8 @@ export default function AdminLoginPage() {
               className="w-full px-3 py-2 rounded bg-zinc-800 border border-zinc-700 text-white"
             />
           </div>
+          </>
+          )}
           <div className="mb-6">
             <label className="block mb-1">Password</label>
             <div className="relative">
@@ -100,7 +128,7 @@ export default function AdminLoginPage() {
             type="submit"
             className="w-full bg-yellow-500 hover:bg-yellow-400 text-black font-bold py-2 rounded transition"
           >
-            Sign In
+            {challengeId ? 'Verify & Sign In' : 'Sign In'}
           </button>
         </form>
       </div>

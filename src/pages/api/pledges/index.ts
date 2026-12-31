@@ -52,6 +52,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         userId: session.userId,
         quantity
       });
+      const { db } = await import('@/lib/db');
+      await db.createLaunchFunnelEvent({
+        userId: session.userId,
+        productId: Number(productId),
+        eventType: 'pledge',
+        metadata: { quantity },
+      });
       return res.status(201).json(pledge);
     }
 

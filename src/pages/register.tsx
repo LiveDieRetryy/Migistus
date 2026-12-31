@@ -864,12 +864,17 @@ export default function RegisterPage() {  const [form, setForm] = useState({
                     className="w-5 h-5 text-yellow-400 bg-zinc-700 border-zinc-600 rounded focus:ring-yellow-400 mt-1"
                   />
                   <div>
-                    <span className="text-sm font-medium">I agree to the Terms of Service and Privacy Policy *</span>
+                    <span className="text-sm font-medium">I have read and agree to the Terms of Service and Privacy Policy *</span>
                     <p className="text-xs text-gray-400 mt-1">
-                      By checking this box, you agree to our{" "}
+                      This includes the rules for account security, voting and pledges, guild pricing,
+                      escrow and final-price wallet adjustments, cancellation deadlines, refunds,
+                      shipping, supplier information, and permitted use. It also acknowledges how
+                      MIGISTUS processes account, transaction, security, and optional marketing data.
+                      Read our{" "}
                       <Link href="/terms" className="text-yellow-400 underline">Terms of Service</Link>
                       {" "}and{" "}
                       <Link href="/privacy" className="text-yellow-400 underline">Privacy Policy</Link>
+                      .
                     </p>
                   </div>
                 </label>

@@ -77,6 +77,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         tier: session.tier,
         value
       });
+      await db.createLaunchFunnelEvent({
+        userId: session.userId,
+        productId: Number(productId),
+        eventType: 'vote',
+        metadata: { voteWeight: value },
+      });
 
       if (colorId !== null) {
         await db.castProductColorVote({

@@ -27,6 +27,14 @@ const NAVIGATION_ITEMS = [
     category: "core"
   },
   {
+    id: "operations",
+    title: "Operations",
+    icon: "🚨",
+    href: "/kingdom/operations",
+    description: "Unified staff action queue",
+    category: "core"
+  },
+  {
     id: "lifecycle",
     title: "Lifecycle Control",
     icon: "🔄",
