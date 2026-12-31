@@ -279,7 +279,6 @@ export default function ProductPage() {
     
     // Refresh when page gains focus
     const handleFocus = async () => {
-      console.log('Page focused, refreshing vote data');
       const votesRes = await fetch('/api/votes');
       if (votesRes.ok) {
         const votesData = await votesRes.json();
@@ -1073,6 +1072,7 @@ export default function ProductPage() {
             className={isLowResolutionImage ? "object-contain" : "object-cover"}
             style={isLowResolutionImage ? { maxWidth: 220, maxHeight: 220, margin: 'auto' } : undefined}
             priority
+            unoptimized={isLowResolutionImage}
             onLoad={handleProductImageLoad}
           />
           {/* Voting Badge Overlay */}
@@ -1397,6 +1397,7 @@ export default function ProductPage() {
                 className={isLowResolutionImage ? "object-contain" : "object-cover"}
                 style={isLowResolutionImage ? { maxWidth: 220, maxHeight: 220, margin: 'auto' } : undefined}
                 priority
+                unoptimized={isLowResolutionImage}
                 onLoad={handleProductImageLoad}
               />
               {/* Coming Soon Badge */}
@@ -1565,6 +1566,7 @@ export default function ProductPage() {
                 className={isLowResolutionImage ? "object-contain" : "object-cover"}
                 style={isLowResolutionImage ? { maxWidth: 220, maxHeight: 220, margin: 'auto' } : undefined}
                 priority
+                unoptimized={isLowResolutionImage}
                 onLoad={handleProductImageLoad}
               />
               {/* Live Drop Badge */}
@@ -1705,6 +1707,7 @@ export default function ProductPage() {
               className={isLowResolutionImage ? "object-contain" : "object-cover"}
               style={isLowResolutionImage ? { maxWidth: 220, maxHeight: 220, margin: 'auto' } : undefined}
               priority
+              unoptimized={isLowResolutionImage}
               onLoad={handleProductImageLoad}
             />
 
@@ -2681,36 +2684,6 @@ export default function ProductPage() {
             </div>
           </div>
 
-          {/* Related Products */}
-          <div className="mt-16">
-            <h2 className="text-2xl font-bold text-white mb-8">Related Products</h2>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {[1, 2, 3, 4].map((item) => (
-                <Link key={item} href={`/products/related-product-${item}`} className="block">
-                  <div className="bg-zinc-800/30 border border-zinc-700 rounded-lg overflow-hidden hover:border-yellow-500/50 transition-all duration-300 group">
-                    <div className="relative h-48 bg-zinc-700">
-                      <Image
-                        src={`https://placehold.co/300x200?text=Product+${item}`}
-                        alt={`Related Product ${item}`}
-                        fill
-                        className="object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                    </div>
-                    <div className="p-4">
-                      <h3 className="text-white font-medium mb-2">Related Product {item}</h3>
-                      <div className="flex items-center justify-between">
-                        <span className="text-yellow-400 font-bold">$99.99</span>
-                        <div className="flex items-center space-x-1">
-                          <Star className="w-4 h-4 text-yellow-400 fill-current" />
-                          <span className="text-zinc-400 text-sm">4.{item}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
         </div>
 
         {/* Pledge Modal */}
