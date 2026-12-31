@@ -3,6 +3,16 @@ import { productStorage } from '@/utils/productStorageV2';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/session';
 import { sanitizeRichText } from '@/lib/htmlSanitizer';
+import { emitNotification } from '@/utils/socketEmitter';
+
+function escapeHtml(value: unknown): string {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -77,6 +87,44 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       pricingTiers: productData.pricingTiers || [],
       featured: false
     });
+
+    if (supplierProfile) {
+      const admins = (await db.getAllUsers()).filter((user: any) => user.tier === 'Admin');
+      const reviewUrl = '/kingdom/supplier-products';
+
+      for (const admin of admins) {
+        const notification = await db.createNotification({
+          userId: Number(admin.id),
+          type: 'product_launch',
+          title: 'New supplier product awaiting review',
+          message: `${supplierProfile.company_name} submitted "${productData.name}".`,
+          actionUrl: reviewUrl,
+          actionText: 'Review product',
+          metadata: {
+            productId: newProduct.id,
+            supplierId: supplierProfile.id,
+          },
+          priority: 'high',
+        });
+
+        await emitNotification(Number(admin.id), {
+          id: Number(notification.id),
+          type: notification.type,
+          title: notification.title,
+          message: notification.message,
+          data: notification.metadata,
+        });
+
+        await db.queueEmail({
+          recipientEmail: admin.email,
+          recipientName: admin.username,
+          subject: `Supplier product review required: ${productData.name}`,
+          textContent: `${supplierProfile.company_name} submitted "${productData.name}" for review. Review it at ${process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || 'https://www.migistus.com'}${reviewUrl}`,
+          htmlContent: `<p><strong>${escapeHtml(supplierProfile.company_name)}</strong> submitted a new product for review.</p><p><strong>${escapeHtml(productData.name)}</strong></p><p><a href="${process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || 'https://www.migistus.com'}${reviewUrl}">Review pending products</a></p>`,
+          priority: 'high',
+        });
+      }
+    }
     
     // Clear cache headers to ensure fresh data
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');

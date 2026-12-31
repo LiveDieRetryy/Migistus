@@ -10,7 +10,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     try {
       const products = await db.getSupplierProducts();
       
-      const pendingProducts = products.filter((product: any) => product.status === 'pending');
+      const pendingProducts = products.filter((product: any) =>
+        product.status === 'pending' || product.status === 'pending-review'
+      );
       
       return res.status(200).json({
         pendingCount: pendingProducts.length,
