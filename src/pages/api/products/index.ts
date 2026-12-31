@@ -1,6 +1,6 @@
 // pages/api/products/index.ts
 import type { NextApiRequest, NextApiResponse } from "next";
-import { productStorage } from '@/utils/productStorageV2';
+import { db } from '@/lib/db';
 import { appCache as cache } from '@/lib/cache';
 import { requireAdmin } from '@/lib/session';
 import { sanitizeRichText } from '@/lib/htmlSanitizer';
@@ -20,12 +20,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(200).json(cached);
       }
       
-      const filters: { stage?: string; category?: string; featured?: boolean } = {};
-      if (stage) filters.stage = stage as string;
-      if (category) filters.category = category as string;
-      if (featured !== undefined) filters.featured = featured === 'true';
+      let products = await db.getProducts();
+      if (stage) products = products.filter((product) => product.stage === stage);
+      if (category) products = products.filter((product) => product.category === category);
+      if (featured !== undefined) {
+        products = products.filter((product) => product.featured === (featured === 'true'));
+      }
 
-      const products = (await productStorage.getProducts(filters)).map((product: any) => ({
+      const sanitizedProducts = products.map((product: any) => ({
         ...product,
         description: sanitizeRichText(product.description),
         fullDescription: product.fullDescription
@@ -33,18 +35,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           : product.fullDescription,
       }));
       
-      console.log('API: Returning products:', products.length);
+      console.log('API: Returning products:', sanitizedProducts.length);
       console.log('API: Pending review products:', 0);
       
       const stages = {
-        voting: products.filter((p: Record<string, unknown>) => p.stage === 'voting').length,
-        comingSoon: products.filter((p: Record<string, unknown>) => p.stage === 'coming-soon').length,
-        communityDrops: products.filter((p: Record<string, unknown>) => p.stage === 'community-drops').length,
-        recentlyCompleted: products.filter((p: Record<string, unknown>) => p.stage === 'recently-completed').length
+        voting: sanitizedProducts.filter((p: Record<string, unknown>) => p.stage === 'voting').length,
+        comingSoon: sanitizedProducts.filter((p: Record<string, unknown>) => p.stage === 'coming-soon').length,
+        communityDrops: sanitizedProducts.filter((p: Record<string, unknown>) => p.stage === 'community-drops').length,
+        recentlyCompleted: sanitizedProducts.filter((p: Record<string, unknown>) => p.stage === 'recently-completed').length
       };
       console.log('API: Stage breakdown:', stages);
       
-      const response = { products, totalProducts: products.length };
+      const response = { products: sanitizedProducts, totalProducts: sanitizedProducts.length };
       
       // Cache for 60 seconds
       cache.set(cacheKey, response, 60 * 1000);
@@ -55,7 +57,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (req.method === 'POST') {
       const session = await requireAdmin(req, res);
       if (!session) return;
-      const newProduct = await productStorage.createProduct(req.body);
+      const newProduct = await db.createProduct(req.body);
       // Invalidate all product list caches
       cache.invalidatePattern('products:.*');
       return res.status(201).json({ success: true, product: newProduct });
@@ -67,7 +69,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const { id, ...updateData } = req.body;
       if (!id) return res.status(400).json({ error: 'Product ID required' });
       
-      const updated = await productStorage.updateProduct(id, updateData);
+      const updated = await db.updateProduct(id, updateData);
       // Invalidate all product list caches
       cache.invalidatePattern('products:.*');
       return res.status(200).json({ success: true, product: updated });
@@ -79,7 +81,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const { id } = req.query;
       if (!id) return res.status(400).json({ error: 'Missing ID to delete' });
       
-      await productStorage.deleteProduct(parseInt(id as string));
+      await db.deleteProduct(parseInt(id as string));
       // Invalidate all product list caches
       cache.invalidatePattern('products:.*');
       return res.status(200).json({ success: true });
