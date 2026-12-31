@@ -23,6 +23,21 @@ export type StaffPermission =
   | 'analytics.read'
   | 'operations.read';
 
+export const STAFF_PERMISSION_TASKS = [
+  ['users.read', 'Read user context'],
+  ['users.write', 'Manage and enforce users'],
+  ['support.manage', 'Manage support queue'],
+  ['moderation.manage', 'Moderate reports and content'],
+  ['suppliers.manage', 'Review suppliers and documents'],
+  ['products.manage', 'Manage products and lifecycle'],
+  ['finance.manage', 'Manage refunds and payouts'],
+  ['marketing.manage', 'Create and send campaigns'],
+  ['operations.read', 'View operations queue'],
+  ['analytics.read', 'View analytics'],
+  ['system.manage', 'Manage system configuration'],
+  ['security.manage', 'Manage security and recovery'],
+] as const;
+
 const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<StaffPermission>> = {
   super_admin: new Set<StaffPermission>(['admin.all']),
   support: new Set<StaffPermission>([
@@ -66,12 +81,19 @@ export function isStaffRole(value: unknown): value is StaffRole {
 export function hasStaffPermission(
   role: StaffRole,
   permission: StaffPermission,
-  overrides?: { allowed?: string[]; denied?: string[] }
+  overrides?: {
+    allowed?: string[];
+    denied?: string[];
+    roleAllowed?: string[];
+    roleDenied?: string[];
+  }
 ): boolean {
+  if (role === 'super_admin') return true;
   if (overrides?.denied?.includes(permission)) return false;
   if (overrides?.allowed?.includes(permission)) return true;
-  const permissions = ROLE_PERMISSIONS[role];
-  return permissions.has('admin.all') || permissions.has(permission);
+  if (overrides?.roleDenied?.includes(permission)) return false;
+  if (overrides?.roleAllowed?.includes(permission)) return true;
+  return ROLE_PERMISSIONS[role].has(permission);
 }
 
 export function defaultPermissionsForRole(role: StaffRole): StaffPermission[] {

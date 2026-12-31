@@ -19,6 +19,8 @@ export interface Session {
   staffProvisional?: boolean;
   staffAllowedPermissions?: string[];
   staffDeniedPermissions?: string[];
+  roleAllowedPermissions?: string[];
+  roleDeniedPermissions?: string[];
   createdAt: number;
   expiresAt: number;
   lastActivity: number;
@@ -180,6 +182,8 @@ export async function getSession(token: string): Promise<Session | null> {
         ),
         staffAllowedPermissions: dbSession.staff_allowed_permissions || [],
         staffDeniedPermissions: dbSession.staff_denied_permissions || [],
+        roleAllowedPermissions: dbSession.role_allowed_permissions || [],
+        roleDeniedPermissions: dbSession.role_denied_permissions || [],
         passwordResetRequired: dbSession.password_reset_required === true,
         staffProvisional: dbSession.staff_provisional === true,
         createdAt: new Date(dbSession.created_at).getTime(),
@@ -360,6 +364,8 @@ export async function requireAdmin(req: NextApiRequest, res: NextApiResponse): P
   if (!hasStaffPermission(role, permission, {
     allowed: session.staffAllowedPermissions,
     denied: session.staffDeniedPermissions,
+    roleAllowed: session.roleAllowedPermissions,
+    roleDenied: session.roleDeniedPermissions,
   })) {
     res.status(403).json({
       success: false,

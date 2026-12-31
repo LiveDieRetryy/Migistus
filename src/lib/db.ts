@@ -253,7 +253,17 @@ export const db = {
           SELECT permission
           FROM staff_permission_overrides
           WHERE user_id = u.id AND allowed = false
-        ) AS staff_denied_permissions
+        ) AS staff_denied_permissions,
+        ARRAY(
+          SELECT permission
+          FROM staff_role_permissions
+          WHERE role = sp.role AND allowed = true
+        ) AS role_allowed_permissions,
+        ARRAY(
+          SELECT permission
+          FROM staff_role_permissions
+          WHERE role = sp.role AND allowed = false
+        ) AS role_denied_permissions
       FROM sessions s
       JOIN users u ON s.user_id = u.id
       LEFT JOIN staff_profiles sp ON sp.user_id = u.id
