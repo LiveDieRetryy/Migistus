@@ -12,6 +12,7 @@ const numericFields = [
   'stock_available',
   'lowStockThreshold',
   'maxPerGuildMember',
+  'capacity',
 ] as const;
 
 export function normalizeProductNumbers<T extends Record<string, unknown>>(product: T): T {

@@ -124,7 +124,13 @@ export default function AccountSettingsPage() {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [pendingTierChange, setPendingTierChange] = useState<'Initiate' | 'Guild' | null>(null);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [activeSessions, setActiveSessions] = useState<any[]>([]);
   const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const loadSessions = async () => {
+    const response = await fetch('/api/account/sessions', { credentials: 'include' });
+    if (response.ok) setActiveSessions((await response.json()).sessions || []);
+  };
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -133,6 +139,7 @@ export default function AccountSettingsPage() {
     }
 
     if (user) {
+      loadSessions();
       loadUserSettings();
     }
     
@@ -1133,6 +1140,53 @@ export default function AccountSettingsPage() {
                       <div>
                         <h4 className="text-lg font-semibold text-white">Two-Factor Authentication</h4>
                         <p className="text-gray-400 text-sm">Add an extra layer of security to your account</p>
+                      </div>
+
+                      <div className="rounded-lg border border-zinc-700 p-6">
+                        <div className="flex items-center justify-between gap-4">
+                          <div>
+                            <h4 className="text-lg font-semibold text-white">Active Sessions</h4>
+                            <p className="text-sm text-gray-400">Review signed-in devices and sign out other sessions.</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const response = await fetch('/api/account/sessions', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ action: 'revoke-others' }),
+                              });
+                              if (response.ok) loadSessions();
+                            }}
+                            className="rounded-lg border border-yellow-500/30 px-3 py-2 text-sm text-yellow-300 hover:bg-yellow-500/10"
+                          >
+                            Sign Out Other Devices
+                          </button>
+                        </div>
+                        <div className="mt-4 space-y-2">
+                          {activeSessions.map((session) => (
+                            <div key={session.id} className="flex items-center justify-between rounded-lg bg-zinc-800/50 p-3 text-sm">
+                              <div>
+                                <div className="text-white">{session.user_agent || 'Unknown browser/device'}</div>
+                                <div className="text-xs text-zinc-500">{session.ip_address || 'Unknown IP'} · Last active {new Date(session.last_seen_at || session.created_at).toLocaleString()}</div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const response = await fetch('/api/account/sessions', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ sessionId: session.id }),
+                                  });
+                                  if (response.ok) loadSessions();
+                                }}
+                                className="text-xs text-red-300 hover:text-red-200"
+                              >
+                                Sign Out
+                              </button>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
                         <input

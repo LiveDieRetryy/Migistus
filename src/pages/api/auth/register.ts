@@ -208,7 +208,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   
   // Create server-side session for auto-login
   const sessionToken = await createSession(savedUser.id, savedUser.username, savedUser.email, savedUser.tier);
-  setSessionCookie(res, sessionToken);
+  setSessionCookie(res, sessionToken, savedUser.tier);
   
   console.log("✅ Session created for new user:", savedUser.username);
   console.log("📢 Registration complete - client should dispatch 'newUserRegistered' event");

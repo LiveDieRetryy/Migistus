@@ -1,5 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
+import MainNavbar from '@/components/nav/MainNavbar';
 
 const sections = [
   ['1. Scope and acceptance', 'These Terms of Service govern access to MIGISTUS, including the website, accounts, voting, guild buying, pledges, purchases, wallets, messaging, supplier tools, and related services. By creating an account or using the service, you agree to these Terms and the Privacy Policy. If you do not agree, do not use the service. Additional product, supplier, promotional, or payment terms may apply where displayed and form part of the transaction terms.'],
@@ -25,14 +27,23 @@ const sections = [
 ];
 
 export default function TermsPage() {
+  const router = useRouter();
   return (
     <>
       <Head>
         <title>Terms of Service - MIGISTUS</title>
         <meta name="description" content="MIGISTUS marketplace terms covering accounts, guild voting, pledges, escrow pricing, cancellation, payments, suppliers, returns, privacy, and dispute rights." />
       </Head>
+      <MainNavbar />
       <main className="min-h-screen bg-zinc-950 px-6 py-16 text-white">
         <div className="mx-auto max-w-4xl">
+          <button
+            type="button"
+            onClick={() => window.history.length > 1 ? router.back() : router.push('/')}
+            className="mb-6 rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:border-yellow-500/40 hover:text-yellow-300"
+          >
+            ← Back
+          </button>
           <p className="text-sm font-bold uppercase tracking-[.25em] text-yellow-500">MIGISTUS Marketplace</p>
           <h1 className="mt-3 text-4xl font-bold text-yellow-400">Terms of Service</h1>
           <p className="mt-2 text-sm text-zinc-500">Last updated: December 30, 2026</p>

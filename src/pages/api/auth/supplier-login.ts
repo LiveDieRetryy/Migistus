@@ -62,7 +62,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         user.email,
         'Supplier'
       );
-      setSessionCookie(res, sessionToken);
+      setSessionCookie(res, sessionToken, 'Supplier');
 
       // Return supplier data
       return res.status(200).json({ 

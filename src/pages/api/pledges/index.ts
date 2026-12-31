@@ -3,6 +3,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { productStorage } from '@/utils/productStorageV2';
 import { getSessionFromRequest } from '@/lib/session';
 import { sql } from '@vercel/postgres';
+import { CapacityError } from '@/lib/db';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -97,6 +98,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(405).json({ error: 'Method not allowed' });
   } catch (error: unknown) {
     console.error('Pledges API error:', error);
+    if (error instanceof CapacityError) {
+      return res.status(409).json({ error: error.message, code: 'CAPACITY_REACHED' });
+    }
     return res.status(500).json({
       error: error instanceof Error ? error.message : 'Internal server error',
       pledges: []

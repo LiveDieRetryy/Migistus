@@ -882,6 +882,11 @@ export default function MainNavbar() {
                   <span className="text-lg">🚪</span>
                   <span className="font-medium">Sign Out</span>
                 </button>
+                {!loginForm.isRegistering && (
+                  <Link href={`/forgot-password${loginForm.email ? `?email=${encodeURIComponent(loginForm.email)}` : ''}`} className="block text-right text-sm text-yellow-400 hover:text-yellow-300">
+                    Forgot password?
+                  </Link>
+                )}
               </div>
             ) : (
               <div className="space-y-2 mb-4 pb-4 border-b border-zinc-700/50">
@@ -1047,6 +1052,7 @@ export default function MainNavbar() {
                         <label className="block text-sm font-medium text-gray-300 mb-2">Email *</label>
                         <input
                           type="email"
+                          autoComplete="email"
                           value={loginForm.email}
                           onChange={(e) => {
                             setLoginForm(prev => ({ ...prev, email: e.target.value }));
@@ -1077,6 +1083,7 @@ export default function MainNavbar() {
                         <label className="block text-sm font-medium text-gray-300 mb-2">Password *</label>
                         <input
                           type="password"
+                          autoComplete="new-password"
                           value={loginForm.password}
                           onChange={(e) => setLoginForm(prev => ({ ...prev, password: e.target.value }))}
                           className="w-full px-4 py-3 bg-zinc-800 border border-zinc-600 rounded-lg text-white focus:border-yellow-400 focus:outline-none"
@@ -1317,6 +1324,7 @@ export default function MainNavbar() {
                 <label className="block text-sm font-medium text-gray-300 mb-2">Password</label>
                 <input
                   type="password"
+                  autoComplete="current-password"
                   value={loginForm.password}
                   onChange={(e) => setLoginForm(prev => ({ ...prev, password: e.target.value }))
                   }

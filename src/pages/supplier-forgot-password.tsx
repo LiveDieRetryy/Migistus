@@ -17,7 +17,7 @@ export default function SupplierForgotPasswordPage() {
       const response = await fetch('/api/auth/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email })
+        body: JSON.stringify({ email, accountType: 'supplier' })
       });
       if (!response.ok) {
         throw new Error('Reset request failed');
@@ -106,6 +106,8 @@ export default function SupplierForgotPasswordPage() {
                 </label>
                 <input
                   type="email"
+                  name="email"
+                  autoComplete="username email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required

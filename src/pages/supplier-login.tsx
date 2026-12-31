@@ -62,12 +62,13 @@ export default function SupplierLoginPage() {  const [form, setForm] = useState(
 
           {/* Login Form */}
           <form
+            autoComplete="on"
             onSubmit={handleSubmit}
             className="bg-zinc-900/50 border border-yellow-400/20 rounded-xl p-8 shadow-lg backdrop-blur-sm"
           >            <h2 className="text-2xl font-bold text-yellow-400 mb-4 text-center">Sign In</h2>
             
             <div className="bg-blue-500/20 border border-blue-500/30 text-blue-300 p-3 rounded-lg mb-6 text-sm">
-              Use the password sent to your registered email address.
+              Sign in with the email and password you created during supplier registration.
             </div>
             
             {error && (
@@ -84,6 +85,7 @@ export default function SupplierLoginPage() {  const [form, setForm] = useState(
                 <input
                   name="email"
                   type="email"
+                  autoComplete="username"
                   value={form.email}
                   onChange={handleChange}                  required
                   className="w-full px-3 py-2 bg-zinc-800 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all"
@@ -98,6 +100,7 @@ export default function SupplierLoginPage() {  const [form, setForm] = useState(
                 <input
                   name="password"
                   type="password"
+                  autoComplete="current-password"
                   value={form.password}
                   onChange={handleChange}
                   required
@@ -105,7 +108,7 @@ export default function SupplierLoginPage() {  const [form, setForm] = useState(
                   placeholder="Enter your password"
                 />
                 <p className="text-xs text-gray-400 mt-1">
-                  Use the temporary password sent by MIGISTUS, then change it in settings.
+                  Your browser may offer to securely remember these credentials.
                 </p>
               </div>
             </div>

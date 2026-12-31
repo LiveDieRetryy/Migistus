@@ -17,6 +17,7 @@ export interface Session {
 
 const SESSION_COOKIE_NAME = 'migistus_session';
 const SESSION_DURATION = 30 * 24 * 60 * 60 * 1000; // 30 days in milliseconds
+export const ADMIN_SESSION_DURATION = 8 * 60 * 60 * 1000;
 
 // Environment detection
 const isProduction = () => {
@@ -104,11 +105,12 @@ export async function createSession(
   userId: number, 
   username: string, 
   email: string, 
-  tier: string
+  tier: string,
+  metadata?: { ipAddress?: string; userAgent?: string }
 ): Promise<string> {
   const token = generateSessionToken();
   const now = Date.now();
-  const expiresAt = now + SESSION_DURATION;
+  const expiresAt = now + (tier === 'Admin' ? ADMIN_SESSION_DURATION : SESSION_DURATION);
   
   const session: Session = {
     userId,
@@ -124,7 +126,7 @@ export async function createSession(
     // Production: Store in database
     try {
       const db = await getDb();
-      await db.createSession(userId, token, new Date(expiresAt));
+      await db.createSession(userId, token, new Date(expiresAt), metadata);
       console.log('✅ Session created in database:', token.substring(0, 8) + '...');
     } catch (error) {
       console.error('❌ Failed to create session in database:', error);
@@ -232,12 +234,12 @@ export async function getSessionFromRequest(req: Pick<IncomingMessage, 'headers'
 /**
  * Set session cookie in response
  */
-export function setSessionCookie(res: NextApiResponse, token: string): void {
+export function setSessionCookie(res: NextApiResponse, token: string, tier?: string): void {
   const cookie = serialize(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     secure: isProduction(),
     sameSite: 'lax',
-    maxAge: SESSION_DURATION / 1000, // Convert to seconds
+    maxAge: (tier === 'Admin' ? ADMIN_SESSION_DURATION : SESSION_DURATION) / 1000,
     path: '/',
   });
   

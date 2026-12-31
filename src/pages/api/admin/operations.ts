@@ -18,7 +18,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       (SELECT COUNT(*)::int FROM refunds WHERE status = 'pending') AS refunds,
       (SELECT COUNT(*)::int FROM reports WHERE status = 'pending') AS reports,
       (SELECT COUNT(*)::int FROM email_queue WHERE status = 'failed') AS failed_emails,
-      (SELECT COUNT(*)::int FROM supplier_profiles WHERE is_verified = true AND is_active = false) AS suspended_suppliers
+      (SELECT COUNT(*)::int FROM supplier_profiles WHERE is_verified = true AND is_active = false) AS suspended_suppliers,
+      (SELECT COUNT(*)::int FROM payouts WHERE status IN ('held', 'failed')) AS payout_exceptions
   `;
   const recent = await sql`
     (

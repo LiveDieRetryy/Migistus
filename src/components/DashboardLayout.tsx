@@ -35,6 +35,14 @@ const NAVIGATION_ITEMS = [
     category: "core"
   },
   {
+    id: "payouts",
+    title: "Payout Ledger",
+    icon: "💳",
+    href: "/kingdom/payouts",
+    description: "Automatic supplier payout tracking",
+    category: "core"
+  },
+  {
     id: "lifecycle",
     title: "Lifecycle Control",
     icon: "🔄",

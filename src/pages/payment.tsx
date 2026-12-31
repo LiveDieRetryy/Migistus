@@ -399,6 +399,7 @@ export default function PaymentPage() {
             <div className="mb-4">
               <input
                 name="name"
+                autoComplete="shipping name"
                 value={shipping.name}
                 onChange={handleShippingChange}
                 required
@@ -407,6 +408,7 @@ export default function PaymentPage() {
               />
               <input
                 name="address"
+                autoComplete="shipping street-address"
                 value={shipping.address}
                 onChange={handleShippingChange}
                 required
@@ -415,6 +417,7 @@ export default function PaymentPage() {
               />
               <input
                 name="city"
+                autoComplete="shipping address-level2"
                 value={shipping.city}
                 onChange={handleShippingChange}
                 required
@@ -423,6 +426,7 @@ export default function PaymentPage() {
               />
               <input
                 name="state"
+                autoComplete="shipping address-level1"
                 value={shipping.state}
                 onChange={handleShippingChange}
                 required
@@ -431,6 +435,7 @@ export default function PaymentPage() {
               />
               <input
                 name="zip"
+                autoComplete="shipping postal-code"
                 value={shipping.zip}
                 onChange={handleShippingChange}
                 required
@@ -439,6 +444,7 @@ export default function PaymentPage() {
               />
               <input
                 name="country"
+                autoComplete="shipping country-name"
                 value={shipping.country}
                 onChange={handleShippingChange}
                 required

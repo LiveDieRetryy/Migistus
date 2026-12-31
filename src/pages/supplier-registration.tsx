@@ -150,6 +150,18 @@ export default function SupplierRegistrationPage() {
       className={inputClass}
       placeholder={placeholder}
       required={['companyName', 'contactPerson', 'email', 'phone', 'businessType', 'yearsInBusiness', 'addressLine1', 'city', 'postalCode', 'country', 'warehouseAddress', 'warehouseCity', 'warehouseCountry', 'fulfillmentModel', 'monthlyCapacity', 'averageDispatchDays', 'expectedVolume', 'productCategories', 'productExamples', 'businessDescription', 'fulfillmentProofUrl'].includes(name)}
+      autoComplete={({
+        companyName: 'organization',
+        contactPerson: 'name',
+        email: 'email',
+        phone: 'tel',
+        website: 'url',
+        addressLine1: 'street-address',
+        city: 'address-level2',
+        state: 'address-level1',
+        postalCode: 'postal-code',
+        country: 'country-name',
+      } as Record<string, string>)[name]}
     />
   );
 
@@ -170,7 +182,7 @@ export default function SupplierRegistrationPage() {
             </p>
           </header>
 
-          <form onSubmit={handleSubmit} className="space-y-6 rounded-2xl border border-yellow-500/20 bg-zinc-900/80 p-5 shadow-2xl backdrop-blur md:p-8">
+          <form autoComplete="on" onSubmit={handleSubmit} className="space-y-6 rounded-2xl border border-yellow-500/20 bg-zinc-900/80 p-5 shadow-2xl backdrop-blur md:p-8">
             {error && <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-200">{error}</div>}
 
             <Section title="1. Business identity" description="Tell us who owns and operates the product supply.">

@@ -136,3 +136,25 @@ export async function resolveOrderItems(
 }
 
 export class OrderValidationError extends Error {}
+
+export function resolveProductCapacity(product: {
+  capacity?: number | string | null;
+  details?: Record<string, unknown>;
+}): number | null {
+  const details = product.details || {};
+  const commercial = details.commercial && typeof details.commercial === 'object'
+    ? details.commercial as Record<string, unknown>
+    : {};
+  const values = [
+    product.capacity,
+    details.stockAvailable,
+    details.stock,
+    commercial.monthlyCapacity,
+    details.monthlyCapacity,
+  ];
+  for (const value of values) {
+    const capacity = Number(value);
+    if (Number.isInteger(capacity) && capacity > 0) return capacity;
+  }
+  return null;
+}

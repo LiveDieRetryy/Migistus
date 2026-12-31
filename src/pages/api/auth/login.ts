@@ -34,6 +34,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       console.log("❌ User not found:", email);
       return res.status(401).json({ error: "Invalid credentials" });
     }
+    if (user.tier === 'Admin' || user.tier === 'Supplier') {
+      console.log("⚠️ Privileged account attempted member login");
+      return res.status(401).json({ error: "Use the dedicated staff or supplier sign-in page" });
+    }
 
     // Check if user is banned
     if (user.banned) {
@@ -92,7 +96,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       user.tier || "Initiate"
     );
     
-    setSessionCookie(res, sessionToken);
+    setSessionCookie(res, sessionToken, user.tier || 'Initiate');
 
     // Update last login in database
     await db.updateLastLogin(user.id);

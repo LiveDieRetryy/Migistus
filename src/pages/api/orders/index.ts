@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
 import { sendEmail, emailTemplates } from '@/lib/email';
 import { OrderValidationError, resolveOrderItems } from '@/lib/orders';
+import { CapacityError } from '@/lib/db';
 
 export default async function handler(
   req: NextApiRequest,
@@ -145,6 +146,9 @@ export default async function handler(
       console.error('Error creating order:', error);
       if (error instanceof Error && error.message === 'Insufficient funds') {
         return res.status(400).json({ error: 'Insufficient wallet balance' });
+      }
+      if (error instanceof CapacityError) {
+        return res.status(409).json({ error: error.message, code: 'CAPACITY_REACHED' });
       }
       return res.status(500).json({ error: 'Failed to create order' });
     }

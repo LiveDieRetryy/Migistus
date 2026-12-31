@@ -19,7 +19,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       // Create new refund request
-      const { orderId, amount, reason, description } = req.body;
+      const { orderId, orderItemId, amount, reason, description } = req.body;
       
       const numericOrderId = Number(orderId);
       const numericAmount = Number(amount);
@@ -32,7 +32,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         userId: session.userId,
         amount: numericAmount,
         reason,
-        description
+        description,
+        orderItemId: Number.isInteger(Number(orderItemId)) ? Number(orderItemId) : undefined,
       });
       return res.status(201).json({ success: true, refund });
     } else if (req.method === "PUT") {

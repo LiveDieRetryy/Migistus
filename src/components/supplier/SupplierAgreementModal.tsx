@@ -28,6 +28,10 @@ const standards = [
     text: 'Customer self-cancellation closes when a guild launch settles. You must not cancel committed supplier fulfillment; disputes require MIGISTUS staff review. Product defects, compliance concerns, non-fulfillment, or valid return requests remain subject to the platform refund process.',
   },
   {
+    title: 'Automatic payout timing',
+    text: 'Eligible supplier payout is released automatically 7 days after confirmed delivery, provided the order has no pending or approved refund, chargeback, compliance hold, or suspended account. Failed transfers are retried or moved to an exception queue; no routine staff approval is required.',
+  },
+  {
     title: 'Customer communication and privacy',
     text: 'You will respond professionally, never request passwords or payment credentials through chat, and protect customer information for only the purpose of fulfilling MIGISTUS orders.',
   },

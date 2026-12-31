@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
+import { sql } from '@vercel/postgres';
 
 export default async function handler(
   req: NextApiRequest,
@@ -86,6 +87,15 @@ export default async function handler(
 
       if (!order) {
         return res.status(404).json({ error: 'Order not found' });
+      }
+      if (status === 'delivered') {
+        await sql`
+          UPDATE payouts
+          SET eligible_at = CURRENT_TIMESTAMP + INTERVAL '7 days',
+              status = 'pending',
+              updated_at = CURRENT_TIMESTAMP
+          WHERE order_id = ${order.id}
+        `;
       }
       await db.recordOrderFulfillmentEvent({
         orderId: Number(id),

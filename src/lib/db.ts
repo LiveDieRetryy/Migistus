@@ -2,7 +2,14 @@ import { createClient, sql } from '@vercel/postgres';
 import bcrypt from 'bcryptjs';
 import { RefundValidationError, validateRefundAmount } from '@/lib/refunds';
 import { BCRYPT_COST } from '@/lib/passwords';
-import { calculateEscrowRefund, PricedOrderItem, resolveDemandPrice } from '@/lib/orders';
+import { calculateEscrowRefund, PricedOrderItem, resolveDemandPrice, resolveProductCapacity } from '@/lib/orders';
+
+export class CapacityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CapacityError';
+  }
+}
 
 // Database helper functions for production
 export const db = {
@@ -188,10 +195,18 @@ export const db = {
   },
 
   // Sessions
-  async createSession(userId: number, sessionId: string, expiresAt: Date) {
+  async createSession(
+    userId: number,
+    sessionId: string,
+    expiresAt: Date,
+    metadata?: { ipAddress?: string; userAgent?: string }
+  ) {
     const result = await sql`
-      INSERT INTO sessions (session_id, user_id, expires_at)
-      VALUES (${sessionId}, ${userId}, ${expiresAt.toISOString()})
+      INSERT INTO sessions (session_id, user_id, expires_at, ip_address, user_agent, last_seen_at)
+      VALUES (
+        ${sessionId}, ${userId}, ${expiresAt.toISOString()},
+        ${metadata?.ipAddress || null}, ${metadata?.userAgent || null}, CURRENT_TIMESTAMP
+      )
       RETURNING *
     `;
     return result.rows[0];
@@ -212,7 +227,9 @@ export const db = {
       SELECT s.*, u.* 
       FROM sessions s
       JOIN users u ON s.user_id = u.id
-      WHERE s.session_id = ${sessionId} AND s.expires_at > CURRENT_TIMESTAMP
+      WHERE s.session_id = ${sessionId}
+        AND s.expires_at > CURRENT_TIMESTAMP
+        AND s.revoked_at IS NULL
       LIMIT 1
     `;
     return result.rows[0] || null;
@@ -226,6 +243,40 @@ export const db = {
     const result = await sql`
       DELETE FROM sessions WHERE user_id = ${userId}
       RETURNING session_id
+    `;
+    return result.rows.length;
+  },
+
+  async getUserActiveSessions(userId: number) {
+    const result = await sql`
+      SELECT id, created_at, expires_at, last_seen_at, ip_address, user_agent
+      FROM sessions
+      WHERE user_id = ${userId}
+        AND expires_at > CURRENT_TIMESTAMP
+        AND revoked_at IS NULL
+      ORDER BY last_seen_at DESC
+    `;
+    return result.rows;
+  },
+
+  async revokeSessionForUser(userId: number, sessionId: number) {
+    const result = await sql`
+      UPDATE sessions
+      SET revoked_at = CURRENT_TIMESTAMP
+      WHERE id = ${sessionId} AND user_id = ${userId}
+      RETURNING id
+    `;
+    return result.rows[0] || null;
+  },
+
+  async revokeOtherUserSessions(userId: number, currentToken?: string) {
+    const result = await sql`
+      UPDATE sessions
+      SET revoked_at = CURRENT_TIMESTAMP
+      WHERE user_id = ${userId}
+        AND (${currentToken || null}::text IS NULL OR session_id != ${currentToken || null})
+        AND revoked_at IS NULL
+      RETURNING id
     `;
     return result.rows.length;
   },
@@ -457,7 +508,7 @@ export const db = {
         name, description, image, goal, link, timeframe, category, 
         votes, featured, pledges, pricing_tiers, slug, stage, status,
         vote_end_date, details, supplier_id, supplier_name,
-        color_production_mode, max_colors, created_at
+        color_production_mode, max_colors, capacity, created_at
       ) VALUES (
         ${data.name}, ${data.description}, ${data.image}, ${data.goal || 0}, 
         ${data.link || ''}, ${data.timeframe || '30 days'}, ${data.category || 'General'},
@@ -470,6 +521,7 @@ export const db = {
         ${data.supplierName || null},
         ${data.colorProductionMode || 'single'},
         ${data.maxColors || 1},
+        ${resolveProductCapacity({ details: { ...data.details, monthlyCapacity: data.monthlyCapacity, stock: data.stockAvailable ?? data.stock } })},
         ${data.created_at || data.createdAt || new Date().toISOString()}
       )
       RETURNING *
@@ -506,6 +558,7 @@ export const db = {
     if (data.reviewedAt !== undefined) { updates.push(`reviewed_at = $${updates.length + 1}`); values.push(data.reviewedAt); }
     if (data.colorProductionMode !== undefined) { updates.push(`color_production_mode = $${updates.length + 1}`); values.push(data.colorProductionMode); }
     if (data.maxColors !== undefined) { updates.push(`max_colors = $${updates.length + 1}`); values.push(data.maxColors); }
+    if (data.capacity !== undefined) { updates.push(`capacity = $${updates.length + 1}`); values.push(data.capacity); }
 
     if (updates.length === 0) return null;
 
@@ -820,12 +873,33 @@ export const db = {
     tierId: number;
     quantity: number;
   }) {
-    const result = await sql`
-      INSERT INTO pledges (product_id, user_id, tier_id, quantity)
-      VALUES (${data.productId}, ${data.userId}, ${data.tierId}, ${data.quantity})
-      RETURNING *
-    `;
-    return result.rows[0];
+    const client = createClient();
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      const product = await client.query('SELECT capacity FROM products WHERE id = $1 FOR UPDATE', [data.productId]);
+      if (!product.rows[0]) throw new Error('Product not found');
+      await this.assertCapacityAvailable(
+        client,
+        data.productId,
+        data.userId,
+        data.quantity,
+        Number(product.rows[0].capacity || 0)
+      );
+      const result = await client.query(
+        `INSERT INTO pledges (product_id, user_id, tier_id, quantity)
+         VALUES ($1, $2, $3, $4)
+         RETURNING *`,
+        [data.productId, data.userId, data.tierId, data.quantity]
+      );
+      await client.query('COMMIT');
+      return result.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
   },
 
   async getPledge(productId: number, userId: number) {
@@ -859,13 +933,82 @@ export const db = {
   },
 
   async updatePledge(productId: number, userId: number, quantity: number) {
-    const result = await sql`
-      UPDATE pledges 
-      SET quantity = ${quantity}, updated_at = CURRENT_TIMESTAMP
-      WHERE product_id = ${productId} AND user_id = ${userId}
-      RETURNING *
-    `;
-    return result.rows[0];
+    const client = createClient();
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      const product = await client.query('SELECT capacity FROM products WHERE id = $1 FOR UPDATE', [productId]);
+      await this.assertCapacityAvailable(
+        client,
+        productId,
+        userId,
+        quantity,
+        Number(product.rows[0]?.capacity || 0)
+      );
+      const result = await client.query(
+        `UPDATE pledges
+         SET quantity = $3, updated_at = CURRENT_TIMESTAMP
+         WHERE product_id = $1 AND user_id = $2
+         RETURNING *`,
+        [productId, userId, quantity]
+      );
+      await client.query('COMMIT');
+      return result.rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      await client.end();
+    }
+  },
+
+  async assertCapacityAvailable(
+    client: ReturnType<typeof createClient>,
+    productId: number,
+    userId: number,
+    requestedQuantity: number,
+    capacity: number
+  ) {
+    if (!Number.isInteger(capacity) || capacity <= 0) return;
+    const commitments = await client.query(
+      `WITH user_commitments AS (
+         SELECT user_id, quantity
+         FROM pledges
+         WHERE product_id = $1
+         UNION ALL
+         SELECT r.user_id, r.quantity
+         FROM inventory_reservations r
+         WHERE r.product_id = $1 AND r.status IN ('reserved', 'committed')
+         UNION ALL
+         SELECT o.user_id, oi.quantity
+         FROM order_items oi
+         JOIN orders o ON o.id = oi.order_id
+         WHERE oi.product_id = $1
+           AND o.payment_status = 'paid'
+           AND o.status != 'cancelled'
+       ),
+       per_user AS (
+         SELECT user_id, MAX(quantity)::int AS quantity
+         FROM user_commitments
+         GROUP BY user_id
+       )
+       SELECT
+         COALESCE(SUM(quantity) FILTER (WHERE user_id != $2), 0)::int AS other_quantity,
+         COALESCE(MAX(quantity) FILTER (WHERE user_id = $2), 0)::int AS user_quantity
+       FROM per_user`,
+      [productId, userId]
+    );
+    const currentUser = Number(commitments.rows[0]?.user_quantity || 0);
+    const other = Number(commitments.rows[0]?.other_quantity || 0);
+    const userCommitment = Math.max(currentUser, requestedQuantity);
+    if (other + userCommitment > capacity) {
+      const remaining = Math.max(0, capacity - other - currentUser);
+      throw new CapacityError(
+        remaining > 0
+          ? `Only ${remaining} additional units remain in this guild launch`
+          : 'This guild launch has reached supplier capacity'
+      );
+    }
   },
 
   async deletePledge(productId: number, userId: number) {
@@ -3701,8 +3844,15 @@ export const db = {
 
       for (const item of data.items) {
         const productResult = await client.query(
-          'SELECT details FROM products WHERE id = $1 FOR UPDATE',
+          'SELECT details, capacity FROM products WHERE id = $1 FOR UPDATE',
           [item.productId]
+        );
+        await this.assertCapacityAvailable(
+          client,
+          item.productId,
+          userId,
+          item.quantity,
+          Number(productResult.rows[0]?.capacity || 0)
         );
         const stock = Number(
           productResult.rows[0]?.details?.stock
@@ -3811,6 +3961,17 @@ export const db = {
       );
       const order = orderResult.rows[0];
       for (const item of data.items) {
+        const productResult = await client.query(
+          'SELECT capacity FROM products WHERE id = $1 FOR UPDATE',
+          [item.productId]
+        );
+        await this.assertCapacityAvailable(
+          client,
+          item.productId,
+          userId,
+          item.quantity,
+          Number(productResult.rows[0]?.capacity || 0)
+        );
         await client.query(
           `INSERT INTO order_items (
              order_id, product_id, product_name, product_image, quantity,
@@ -4004,13 +4165,88 @@ export const db = {
   async getSupplierPayouts(supplierUserId: number) {
     const result = await sql`
       SELECT p.*, o.order_number
+        , oi.product_name, oi.quantity
       FROM payouts p
       LEFT JOIN orders o ON o.id = p.order_id
+      LEFT JOIN order_items oi ON oi.id = p.order_item_id
       WHERE p.supplier_id = ${supplierUserId}
       ORDER BY p.created_at DESC
       LIMIT 100
     `;
     return result.rows;
+  },
+
+  async releaseEligibleSupplierPayouts() {
+    const candidates = await sql`
+      SELECT p.id, p.*, o.order_number, o.delivered_at
+      FROM payouts p
+      JOIN orders o ON o.id = p.order_id
+      WHERE p.status = 'pending'
+        AND p.eligible_at <= CURRENT_TIMESTAMP
+        AND o.status = 'delivered'
+        AND NOT EXISTS (
+          SELECT 1 FROM refunds r
+          WHERE r.order_id = o.id AND r.status IN ('pending', 'approved')
+            AND (r.order_item_id IS NULL OR r.order_item_id = p.order_item_id)
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM supplier_profiles sp
+          WHERE sp.user_id = p.supplier_id
+            AND (sp.is_active = false OR sp.is_verified = false)
+        )
+      ORDER BY p.eligible_at
+      LIMIT 100
+    `;
+    return candidates.rows;
+  },
+
+  async markPayoutProcessing(payoutId: number) {
+    const result = await sql`
+      UPDATE payouts
+      SET status = 'processing',
+          last_attempt_at = CURRENT_TIMESTAMP,
+          retry_count = retry_count + 1,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ${payoutId} AND status IN ('pending', 'failed')
+      RETURNING *
+    `;
+    return result.rows[0] || null;
+  },
+
+  async completePayout(payoutId: number, externalTransferId: string) {
+    const result = await sql`
+      UPDATE payouts
+      SET status = 'completed',
+          external_transfer_id = ${externalTransferId},
+          processed_at = CURRENT_TIMESTAMP,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ${payoutId}
+      RETURNING *
+    `;
+    if (result.rows[0]) {
+      await sql`
+        INSERT INTO payout_events (payout_id, event_type, details)
+        VALUES (${payoutId}, 'completed', ${JSON.stringify({ externalTransferId })})
+      `;
+    }
+    return result.rows[0] || null;
+  },
+
+  async failPayout(payoutId: number, reason: string) {
+    const result = await sql`
+      UPDATE payouts
+      SET status = 'failed',
+          failed_at = CURRENT_TIMESTAMP,
+          hold_reason = ${reason},
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ${payoutId}
+      RETURNING *
+    `;
+    await sql`
+      INSERT INTO payout_events (payout_id, event_type, details)
+      VALUES (${payoutId}, 'failed', ${JSON.stringify({ reason })})
+    `;
+    return result.rows[0] || null;
   },
 
   async createLaunchFunnelEvent(data: {
@@ -4185,20 +4421,26 @@ export const db = {
           );
         }
 
-        for (const [supplierId, supplierGross] of Array.from(supplierAmounts.entries())) {
+        for (const item of items.rows) {
+          if (!item.item_supplier_id) continue;
+          const supplierId = Number(item.item_supplier_id);
+          const supplierGross = Number(item.final_total_price ?? item.total_price);
           const platformFee = Math.round(supplierGross * 0.10 * 100) / 100;
           await client.query(
             `INSERT INTO payouts (
-               user_id, supplier_id, order_id, gross_amount, platform_fee, net_amount,
+               user_id, supplier_id, order_id, order_item_id, customer_user_id,
+               gross_amount, platform_fee, net_amount,
                amount, currency, status
-             ) VALUES ($1, $1, $2, $3, $4, $5, $5, 'USD', 'pending')
-             ON CONFLICT (order_id, supplier_id) DO NOTHING`,
+             ) VALUES ($1, $1, $2, $6, $7, $3, $4, $5, $5, 'USD', 'pending')
+             ON CONFLICT (order_id, supplier_id, order_item_id) DO NOTHING`,
             [
               supplierId,
               order.id,
               supplierGross,
               platformFee,
               Math.round((supplierGross - platformFee) * 100) / 100,
+              item.id,
+              order.user_id,
             ]
           );
         }
@@ -5720,6 +5962,7 @@ export const db = {
     amount: number;
     reason: string;
     description?: string;
+    orderItemId?: number;
   }) {
     const client = createClient();
     await client.connect();
@@ -5745,8 +5988,9 @@ export const db = {
         `SELECT COALESCE(SUM(amount), 0)::numeric AS requested
          FROM refunds
          WHERE order_id = $1
-           AND status NOT IN ('rejected', 'cancelled')`,
-        [data.orderId]
+           AND status NOT IN ('rejected', 'cancelled')
+           AND ($2::int IS NULL OR order_item_id = $2 OR order_item_id IS NULL)`,
+        [data.orderId, data.orderItemId || null]
       );
       validateRefundAmount(
         Number(currentOrder.total_amount),
@@ -5756,8 +6000,8 @@ export const db = {
 
       const result = await client.query(
         `INSERT INTO refunds (
-          order_id, user_id, amount, reason, description, requested_at
-        ) VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
+          order_id, user_id, amount, reason, description, order_item_id, requested_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)
         RETURNING *`,
         [
           data.orderId,
@@ -5765,6 +6009,7 @@ export const db = {
           data.amount,
           data.reason,
           data.description || null,
+          data.orderItemId || null,,
         ]
       );
 

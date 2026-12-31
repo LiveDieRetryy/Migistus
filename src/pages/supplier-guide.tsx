@@ -60,6 +60,7 @@ const sections = [
       'Monitor weighted votes, color demand, pledges, and projected revenue.',
       'Use the fulfillment queue to update processing, shipped, and delivered states.',
       'Add tracking numbers promptly and keep customers informed through Messages.',
+      'Eligible supplier payout is released automatically 7 days after confirmed delivery when no refund, chargeback, compliance hold, or account suspension is active.',
       'Escalate delays or product changes to MIGISTUS staff before contacting customers broadly.',
     ],
   },

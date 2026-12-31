@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { calculateEscrowRefund, canCustomerCancelOrder, OrderValidationError, resolveDemandPrice, resolveOrderItems } from '../src/lib/orders';
+import { calculateEscrowRefund, canCustomerCancelOrder, OrderValidationError, resolveDemandPrice, resolveOrderItems, resolveProductCapacity } from '../src/lib/orders';
 
 const products = new Map([
   [1, { id: 1, name: 'Server product', image: '/server.png', price: 19.99, stage: 'community-drops' }],
@@ -62,4 +62,10 @@ test('customer cancellation closes after settlement or shipment', () => {
   assert.equal(canCustomerCancelOrder({ status: 'processing', escrow_status: 'settled' }), false);
   assert.equal(canCustomerCancelOrder({ status: 'shipped', escrow_status: 'reserved' }), false);
   assert.equal(canCustomerCancelOrder({ status: 'pending', settlement_locked: true }), false);
+});
+
+test('product capacity uses stock first and supplier capacity as fallback', () => {
+  assert.equal(resolveProductCapacity({ capacity: 25, details: { commercial: { monthlyCapacity: 100 } } }), 25);
+  assert.equal(resolveProductCapacity({ details: { stockAvailable: 15, commercial: { monthlyCapacity: 100 } } }), 15);
+  assert.equal(resolveProductCapacity({ details: { commercial: { monthlyCapacity: 100 } } }), 100);
 });

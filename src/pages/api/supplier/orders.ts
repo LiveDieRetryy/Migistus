@@ -33,6 +33,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         trackingNumber,
         actorId: session.userId,
       });
+      if (status === 'delivered') {
+        const { sql } = await import('@vercel/postgres');
+        await sql`
+          UPDATE payouts
+          SET eligible_at = CURRENT_TIMESTAMP + INTERVAL '7 days',
+              status = 'pending',
+              updated_at = CURRENT_TIMESTAMP
+          WHERE order_id = ${orderId}
+        `;
+      }
       const preferences = await db.getNotificationPreferences(Number(order.user_id));
       if (preferences?.notify_on_orders !== false) {
         await db.createNotification({

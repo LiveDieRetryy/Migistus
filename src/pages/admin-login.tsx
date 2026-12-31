@@ -3,6 +3,7 @@ import Head from "next/head";
 import { useRouter } from "next/router";
 import { activityTracker } from "@/utils/activityTracker";
 import { Eye, EyeOff } from "lucide-react";
+import Link from "next/link";
 
 export default function AdminLoginPage() {
   const [form, setForm] = useState({ username: "", password: "" });
@@ -43,6 +44,9 @@ export default function AdminLoginPage() {
         setMaskedEmail(data.maskedEmail);
         return;
       }
+      if (data.developmentBypass) {
+        console.warn('Prelaunch beta-mode Admin login enabled');
+      }
       // Track successful admin login
       activityTracker.trackAdminAction("admin_login_success", {
         username: form.username,
@@ -69,6 +73,7 @@ export default function AdminLoginPage() {
       </Head>
       <div className="min-h-screen flex items-center justify-center bg-black text-white">
         <form
+          autoComplete="on"
           onSubmit={handleSubmit}
           className="bg-zinc-900 border border-yellow-400/20 rounded-xl p-8 w-full max-w-md shadow-lg"
         >
@@ -91,24 +96,27 @@ export default function AdminLoginPage() {
             </>
           ) : (
           <>
-          <div className="mb-4">
-            <label className="block mb-1">Username</label>
-            <input
-              name="username"
-              type="text"
-              value={form.username}
-              onChange={handleChange}
-              required
-              className="w-full px-3 py-2 rounded bg-zinc-800 border border-zinc-700 text-white"
-            />
-          </div>
+            <div className="mb-4">
+              <label className="block mb-1">Username or Email</label>
+              <input
+                name="username"
+                type="text"
+                value={form.username}
+                onChange={handleChange}
+                required
+                autoComplete="username"
+                className="w-full px-3 py-2 rounded bg-zinc-800 border border-zinc-700 text-white"
+              />
+            </div>
           </>
           )}
+          {!challengeId && (
           <div className="mb-6">
             <label className="block mb-1">Password</label>
             <div className="relative">
               <input
                 name="password"
+                autoComplete="current-password"
                 type={showPassword ? "text" : "password"}
                 value={form.password}
                 onChange={handleChange}
@@ -123,7 +131,9 @@ export default function AdminLoginPage() {
                 {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
             </div>
+            <Link href="/admin-forgot-password" className="mt-2 block text-right text-sm text-yellow-400 hover:text-yellow-300">Forgot password?</Link>
           </div>
+          )}
           <button
             type="submit"
             className="w-full bg-yellow-500 hover:bg-yellow-400 text-black font-bold py-2 rounded transition"

@@ -11,6 +11,7 @@ const cards = [
   ['reports', 'Reports', '/moderation', '🛡️'],
   ['failed_emails', 'Failed emails', '/kingdom/marketing', '📧'],
   ['suspended_suppliers', 'Suspended suppliers', '/kingdom/suppliers', '⏸️'],
+  ['payout_exceptions', 'Payout exceptions', '/kingdom/payouts', '💳'],
 ] as const;
 
 export default function OperationsPage() {

@@ -80,6 +80,8 @@ export default function KingdomSettings() {
     }
   });
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [recoveryError, setRecoveryError] = useState('');
 
   useEffect(() => {
     setLoading(false);
@@ -505,6 +507,33 @@ export default function KingdomSettings() {
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="md:col-span-3 rounded-lg border border-red-500/20 bg-red-500/5 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium text-white">Admin MFA recovery codes</p>
+                    <p className="text-xs text-zinc-400">Generate one-time codes for emergency email-MFA recovery. Existing codes are invalidated.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setRecoveryError('');
+                      const response = await fetch('/api/admin/mfa-recovery', { method: 'POST' });
+                      const data = await response.json();
+                      if (response.ok) setRecoveryCodes(data.codes || []);
+                      else setRecoveryError(data.error || 'Failed to create recovery codes');
+                    }}
+                    className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500"
+                  >
+                    Generate New Codes
+                  </button>
+                </div>
+                {recoveryError && <p className="mt-3 text-sm text-red-300">{recoveryError}</p>}
+                {recoveryCodes.length > 0 && (
+                  <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4">
+                    {recoveryCodes.map((code) => <code key={code} className="rounded bg-black/40 p-2 text-center text-yellow-300">{code}</code>)}
+                  </div>
+                )}
+              </div>
               <div>
                 <label className="block text-sm font-medium text-zinc-300 mb-2">Max Login Attempts</label>
                 <input

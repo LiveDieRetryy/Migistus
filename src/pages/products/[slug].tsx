@@ -111,6 +111,7 @@ interface Product {
   }>;
   colorProductionMode?: 'single' | 'multiple';
   maxColors?: number;
+  capacity?: number;
   socialMetrics?: {
     likes: number;
     shares: number;
@@ -149,6 +150,7 @@ function DemandPricing({
   if (tiers.length === 0) return null;
 
   const demand = Number(product.pledges || 0);
+  const capacity = Number(product.capacity || 0);
   const unlockedTiers = tiers.filter((tier) => demand >= tier.minimum);
   const currentTier = unlockedTiers[unlockedTiers.length - 1];
   const nextTier = tiers.find((tier) => demand < tier.minimum);
@@ -178,8 +180,13 @@ function DemandPricing({
       </div>
       <div className="mt-2 flex justify-between text-xs text-zinc-500">
         <span>{demand.toLocaleString()} pledged</span>
-        <span>{nextTier ? `${remaining.toLocaleString()} more to unlock $${nextTier.price.toFixed(2)}` : 'All pricing tiers unlocked'}</span>
+        <span>{capacity > 0 && demand >= capacity ? 'Guild capacity reached' : nextTier ? `${remaining.toLocaleString()} more to unlock $${nextTier.price.toFixed(2)}` : 'All pricing tiers unlocked'}</span>
       </div>
+      {capacity > 0 && (
+        <div className="mt-3 text-xs text-zinc-400">
+          Supplier capacity: {Math.max(0, capacity - demand).toLocaleString()} units remaining of {capacity.toLocaleString()}
+        </div>
+      )}
       <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {tiers.map((tier) => {
           const unlocked = demand >= tier.minimum;

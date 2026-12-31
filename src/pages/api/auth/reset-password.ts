@@ -12,7 +12,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(405).end(`Method ${req.method} Not Allowed`);
   }
   
-  const { email, token, newPassword } = req.body;
+  const { email, token, newPassword, accountType } = req.body;
   const resetRateKey = `password-reset:${getClientIp(req)}:${String(email || token).toLowerCase()}`;
   if (isRateLimited(resetRateKey, email ? 3 : 10, 15 * 60 * 1000)) {
     return res.status(429).json({ error: "Too many password reset attempts. Please try again later." });
@@ -36,6 +36,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         message: "If an account with that email exists, a password reset link has been sent." 
       });
     }
+    const requestedAccountType = accountType === 'admin'
+      ? 'Admin'
+      : accountType === 'supplier'
+        ? 'Supplier'
+        : 'member';
+    const matchesType = requestedAccountType === 'member'
+      ? user.tier !== 'Admin' && user.tier !== 'Supplier'
+      : user.tier === requestedAccountType;
+    if (!matchesType) {
+      return res.status(200).json({
+        success: true,
+        message: "If an account with that email exists, a password reset link has been sent.",
+      });
+    }
     
     // Generate reset token
     const resetToken = generateResetToken();
@@ -46,7 +60,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     
     // Send reset email
     try {
-      const resetUrl = `${process.env.APP_URL || 'http://localhost:3000'}/reset-password?token=${resetToken}`;
+      const resetAccountType = accountType === 'admin' || user.tier === 'Admin' ? 'admin' : '';
+      const resetUrl = `${process.env.APP_URL || 'http://localhost:3000'}/reset-password?token=${resetToken}${resetAccountType ? '&accountType=admin' : ''}`;
       const template = emailTemplates.passwordReset(user.username, resetUrl, 60);
       
       await sendEmail({

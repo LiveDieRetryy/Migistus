@@ -279,6 +279,7 @@ export default function RegisterPage() {  const [form, setForm] = useState({
       </Head>
       <div className="min-h-screen flex items-center justify-center bg-black text-white p-4 py-12">
         <form
+          autoComplete="on"
           onSubmit={handleSubmit}
           className="bg-zinc-900 border border-yellow-400/20 rounded-xl p-8 w-full max-w-4xl shadow-lg"
         >
@@ -388,6 +389,7 @@ export default function RegisterPage() {  const [form, setForm] = useState({
                     <input
                       name="email"
                       type="email"
+                      autoComplete="email"
                       value={form.email}
                       onChange={handleChange}
                       required
@@ -434,6 +436,7 @@ export default function RegisterPage() {  const [form, setForm] = useState({
                 <div className="relative">
                   <input
                     name="password"
+                    autoComplete="new-password"
                     type={showPassword ? "text" : "password"}
                     value={form.password}
                     onChange={handleChange}
@@ -524,6 +527,7 @@ export default function RegisterPage() {  const [form, setForm] = useState({
                   <label className="block mb-2 text-sm font-medium">First Name *</label>
                   <input
                     name="firstName"
+                    autoComplete="given-name"
                     type="text"
                     value={form.firstName}
                     onChange={handleChange}
@@ -537,6 +541,7 @@ export default function RegisterPage() {  const [form, setForm] = useState({
                   <label className="block mb-2 text-sm font-medium">Last Name *</label>
                   <input
                     name="lastName"
+                    autoComplete="family-name"
                     type="text"
                     value={form.lastName}
                     onChange={handleChange}
@@ -552,6 +557,7 @@ export default function RegisterPage() {  const [form, setForm] = useState({
                   <label className="block mb-2 text-sm font-medium">Date of Birth *</label>
                   <input
                     name="dateOfBirth"
+                    autoComplete="bday"
                     type="date"
                     value={form.dateOfBirth}
                     onChange={handleChange}
@@ -564,6 +570,7 @@ export default function RegisterPage() {  const [form, setForm] = useState({
                   <label className="block mb-2 text-sm font-medium">Phone Number</label>
                   <input
                     name="phoneNumber"
+                    autoComplete="tel"
                     type="tel"
                     value={form.phoneNumber}
                     onChange={handleChange}
@@ -576,6 +583,7 @@ export default function RegisterPage() {  const [form, setForm] = useState({
                   <label className="block mb-2 text-sm font-medium">Country *</label>
                   <select
                     name="country"
+                    autoComplete="country"
                     value={form.country}
                     onChange={handleChange}
                     required
@@ -615,6 +623,7 @@ export default function RegisterPage() {  const [form, setForm] = useState({
                   </label>
                   <select
                     name="state"
+                    autoComplete="address-level1"
                     value={form.state}
                     onChange={handleChange}
                     required={!!(form.country && countryStateMap[form.country])}
@@ -646,6 +655,7 @@ export default function RegisterPage() {  const [form, setForm] = useState({
                   <div className="relative">
                     <input
                       name="city"
+                      autoComplete="address-level2"
                       type="text"
                       value={form.city}
                       onChange={handleChange}
@@ -695,6 +705,7 @@ export default function RegisterPage() {  const [form, setForm] = useState({
                   </label>
                   <input
                     name="zipCode"
+                    autoComplete="postal-code"
                     type="text"
                     value={form.zipCode}
                     onChange={handleChange}

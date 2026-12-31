@@ -1,7 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import Stripe from 'stripe';
 import { getSessionFromRequest } from '@/lib/session';
-import { db } from '@/lib/db';
+import { CapacityError, db } from '@/lib/db';
 import { OrderValidationError, resolveOrderItems } from '@/lib/orders';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || '', {
@@ -78,6 +78,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       order: { id: order.id, orderNumber, chargedAmount: priced.totalAmount, walletAmount, cardAmount },
     });
   } catch (error) {
+    if (error instanceof CapacityError) {
+      return res.status(409).json({ error: error.message, code: 'CAPACITY_REACHED' });
+    }
     console.error('Guild checkout failed:', error);
     return res.status(500).json({ error: 'Unable to create checkout' });
   }

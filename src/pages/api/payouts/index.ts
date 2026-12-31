@@ -1,73 +1,78 @@
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getSessionFromRequest } from '@/lib/session';
-import { paymentStorage } from '@/utils/paymentStorage';
+import { sql } from '@vercel/postgres';
+import { getSessionFromRequest, requireAdmin } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  try {
-    const session = await getSessionFromRequest(req);
-    
-    // Only master tier can access payouts
-    if (!session || session.tier !== 'master') {
-      return res.status(403).json({ error: 'Forbidden - Master tier required' });
+  const session = await getSessionFromRequest(req);
+  if (!session) return res.status(401).json({ error: 'Unauthorized' });
+
+  if (req.method === 'GET') {
+    if (session.tier === 'Supplier') {
+      const result = await sql`
+        SELECT p.*, o.order_number, oi.product_name, oi.quantity
+        FROM payouts p
+        LEFT JOIN orders o ON o.id = p.order_id
+        LEFT JOIN order_items oi ON oi.id = p.order_item_id
+        WHERE p.supplier_id = ${session.userId}
+        ORDER BY p.created_at DESC
+        LIMIT 200
+      `;
+      return res.status(200).json({ payouts: result.rows });
     }
-
-    if (req.method === 'GET') {
-      // Get payouts (all or pending)
-      const { status, limit = '50', offset = '0' } = req.query;
-
-      const limitNum = Math.min(Math.max(parseInt(limit as string) || 50, 1), 100);
-      const offsetNum = Math.max(parseInt(offset as string) || 0, 0);
-
-      let payouts;
-
-      if (status === 'pending') {
-        payouts = await paymentStorage.getPendingPayouts(limitNum);
-      } else {
-        payouts = await paymentStorage.getUserPayouts(
-          session.userId,
-          limitNum,
-          offsetNum
-        );
-      }
-
-      return res.status(200).json({ payouts });
-
-    } else if (req.method === 'POST') {
-      // Create payout request
-      const { amount, method, destination } = req.body;
-
-      // Validation
-      if (!amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0) {
-        return res.status(400).json({ error: 'Invalid amount' });
-      }
-
-      if (!method || !['bank_transfer', 'paypal', 'stripe'].includes(method)) {
-        return res.status(400).json({ error: 'Invalid payout method' });
-      }
-
-      if (!destination || typeof destination !== 'string' || destination.length < 5) {
-        return res.status(400).json({ error: 'Invalid destination' });
-      }
-
-      // Create payout
-      const payout = await paymentStorage.createPayout({
-        userId: session.userId,
-        amount: parseFloat(amount),
-        currency: 'USD',
-        status: 'pending',
-        method,
-        destination
-      });
-
-      return res.status(201).json({ payout });
-
-    } else {
-      res.setHeader('Allow', ['GET', 'POST']);
-      return res.status(405).json({ error: `Method ${req.method} Not Allowed` });
-    }
-
-  } catch (error) {
-    console.error('Payouts API error:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const result = status
+      ? await sql`
+          SELECT p.*, o.order_number, o.delivered_at, sp.company_name,
+                 oi.product_name, oi.quantity, u.email AS supplier_email
+          FROM payouts p
+          LEFT JOIN orders o ON o.id = p.order_id
+          LEFT JOIN order_items oi ON oi.id = p.order_item_id
+          LEFT JOIN supplier_profiles sp ON sp.user_id = p.supplier_id
+          LEFT JOIN users u ON u.id = p.supplier_id
+          WHERE p.status = ${status}
+          ORDER BY p.eligible_at NULLS LAST, p.created_at DESC
+          LIMIT 500
+        `
+      : await sql`
+          SELECT p.*, o.order_number, o.delivered_at, sp.company_name,
+                 oi.product_name, oi.quantity, u.email AS supplier_email
+          FROM payouts p
+          LEFT JOIN orders o ON o.id = p.order_id
+          LEFT JOIN order_items oi ON oi.id = p.order_item_id
+          LEFT JOIN supplier_profiles sp ON sp.user_id = p.supplier_id
+          LEFT JOIN users u ON u.id = p.supplier_id
+          ORDER BY p.eligible_at NULLS LAST, p.created_at DESC
+          LIMIT 500
+        `;
+    return res.status(200).json({ payouts: result.rows });
   }
+
+  if (req.method === 'PUT') {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const payoutId = Number(req.body.payoutId);
+    const action = String(req.body.action || '');
+    const reason = String(req.body.reason || '').trim();
+    if (!Number.isInteger(payoutId) || !['hold', 'release-hold'].includes(action)) {
+      return res.status(400).json({ error: 'Invalid payout action' });
+    }
+    if (action === 'hold' && !reason) {
+      return res.status(400).json({ error: 'Hold reason is required' });
+    }
+    const result = await sql`
+      UPDATE payouts
+      SET status = ${action === 'hold' ? 'held' : 'pending'},
+          hold_reason = ${action === 'hold' ? reason : null},
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ${payoutId} AND status NOT IN ('completed', 'processing')
+      RETURNING *
+    `;
+    if (!result.rows[0]) return res.status(409).json({ error: 'Payout cannot be modified in its current state' });
+    return res.status(200).json({ payout: result.rows[0] });
+  }
+
+  res.setHeader('Allow', ['GET', 'PUT']);
+  return res.status(405).json({ error: 'Method not allowed' });
 }

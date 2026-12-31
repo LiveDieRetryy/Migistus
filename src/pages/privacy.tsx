@@ -1,5 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
+import MainNavbar from '@/components/nav/MainNavbar';
 
 const sections = [
   ['1. Who this policy covers', 'This Privacy Policy explains how MIGISTUS handles personal information when people visit the site, create customer or supplier accounts, vote, pledge, purchase, communicate, upload documents, or use administrative tools. MIGISTUS is the service operator for the purposes of this policy; the finalized legal entity name and registered address must be supplied before formal legal publication.'],
@@ -24,14 +26,23 @@ const sections = [
 ];
 
 export default function PrivacyPage() {
+  const router = useRouter();
   return (
     <>
       <Head>
         <title>Privacy Policy - MIGISTUS</title>
         <meta name="description" content="MIGISTUS privacy policy for accounts, group buying, payments, wallets, supplier documents, messaging, security, retention, and user rights." />
       </Head>
+      <MainNavbar />
       <main className="min-h-screen bg-zinc-950 px-6 py-16 text-white">
         <div className="mx-auto max-w-4xl">
+          <button
+            type="button"
+            onClick={() => window.history.length > 1 ? router.back() : router.push('/')}
+            className="mb-6 rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:border-yellow-500/40 hover:text-yellow-300"
+          >
+            ← Back
+          </button>
           <p className="text-sm font-bold uppercase tracking-[.25em] text-yellow-500">MIGISTUS Privacy</p>
           <h1 className="mt-3 text-4xl font-bold text-yellow-400">Privacy Policy</h1>
           <p className="mt-2 text-sm text-zinc-500">Last updated: December 30, 2026</p>

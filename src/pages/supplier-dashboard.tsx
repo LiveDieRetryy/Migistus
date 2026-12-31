@@ -266,70 +266,6 @@ export default function SupplierDashboard() {
                   <span className="text-black font-bold text-xl">🔥</span>
                 </div>
 
-                {documentRequests.length > 0 && (
-                  <div className="mb-8 rounded-lg border border-blue-500/20 bg-zinc-900/50 p-6">
-                    <h3 className="text-xl font-bold text-white">Requested Documents</h3>
-                    <p className="mt-1 text-sm text-zinc-400">Documents are stored privately and only MIGISTUS reviewers can download them.</p>
-                    <div className="mt-4 space-y-3">
-                      {documentRequests.map((request) => (
-                        <div key={request.id} className="rounded-lg border border-zinc-700 bg-zinc-800/50 p-4">
-                          <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div>
-                              <div className="font-semibold text-white">{request.title}</div>
-                              <div className="mt-1 text-sm text-zinc-400">{request.description}</div>
-                              <div className="mt-1 text-xs uppercase text-blue-300">{request.status}</div>
-                            </div>
-                            <label className="cursor-pointer rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">
-                              Upload Document
-                              <input
-                                type="file"
-                                accept=".pdf,image/jpeg,image/png,image/webp"
-                                className="hidden"
-                                onChange={async (event) => {
-                                  const file = event.target.files?.[0];
-                                  if (!file) return;
-                                  const body = new FormData();
-                                  body.append('requestId', String(request.id));
-                                  body.append('document', file);
-                                  const upload = await fetch('/api/supplier/documents', { method: 'POST', body });
-                                  const data = await upload.json();
-                                  if (upload.ok) loadSupplierStats();
-                                  else setStatsError(data.error || 'Document upload failed');
-                                  event.target.value = '';
-                                }}
-                              />
-                            </label>
-                          </div>
-                          {request.submissions?.length > 0 && (
-                            <div className="mt-3 text-xs text-green-300">
-                              Latest: {request.submissions[0].originalName}
-                            </div>
-                          )}
-
-                          {payouts.length > 0 && (
-                            <div className="mb-8 rounded-lg border border-green-500/20 bg-zinc-900/50 p-6">
-                              <h3 className="text-xl font-bold text-white">Supplier Payouts</h3>
-                              <div className="mt-4 space-y-3">
-                                {payouts.slice(0, 10).map((payout) => (
-                                  <div key={payout.id} className="flex items-center justify-between rounded-lg bg-zinc-800/50 p-4">
-                                    <div>
-                                      <div className="font-semibold text-white">{payout.order_number || `Order ${payout.order_id}`}</div>
-                                      <div className="text-xs text-zinc-500">Gross ${Number(payout.gross_amount || 0).toFixed(2)} · Fee ${Number(payout.platform_fee || 0).toFixed(2)}</div>
-                                    </div>
-                                    <div className="text-right">
-                                      <div className="font-bold text-green-400">${Number(payout.net_amount || payout.amount || 0).toFixed(2)}</div>
-                                      <div className="text-xs capitalize text-zinc-400">{payout.status}</div>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
                 <div>
                   <p className="text-gray-400 text-sm">Active Drops</p>
                   <p className="text-2xl font-bold text-white">{stats.activeDrops}</p>
@@ -384,7 +320,76 @@ export default function SupplierDashboard() {
                 </div>
               </div>
             </div>
-          </div>          {/* Quick Actions */}
+          </div>
+
+          {documentRequests.length > 0 && (
+            <div className="mb-8 rounded-lg border border-blue-500/20 bg-zinc-900/50 p-6">
+              <h3 className="text-xl font-bold text-white">Requested Documents</h3>
+              <p className="mt-1 text-sm text-zinc-400">Documents are stored privately and only MIGISTUS reviewers can download them.</p>
+              <div className="mt-4 space-y-3">
+                {documentRequests.map((request) => (
+                  <div key={request.id} className="rounded-lg border border-zinc-700 bg-zinc-800/50 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="font-semibold text-white">{request.title}</div>
+                        <div className="mt-1 text-sm text-zinc-400">{request.description}</div>
+                      </div>
+                      <label className="cursor-pointer rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">
+                        Upload Document
+                        <input type="file" accept=".pdf,image/jpeg,image/png,image/webp" className="hidden" onChange={async (event) => {
+                          const file = event.target.files?.[0];
+                          if (!file) return;
+                          const body = new FormData();
+                          body.append('requestId', String(request.id));
+                          body.append('document', file);
+                          const upload = await fetch('/api/supplier/documents', { method: 'POST', body });
+                          const data = await upload.json();
+                          if (upload.ok) loadSupplierStats();
+                          else setStatsError(data.error || 'Document upload failed');
+                          event.target.value = '';
+                        }} />
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="mb-8 rounded-lg border border-green-500/20 bg-zinc-900/50 p-6">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h3 className="text-xl font-bold text-white">Supplier Payouts</h3>
+                <p className="mt-1 text-sm text-zinc-400">Automatically released 7 days after each customer delivery when no dispute or hold applies.</p>
+              </div>
+              <div className="text-right">
+                <div className="text-xs text-zinc-500">Pending / held</div>
+                <div className="font-bold text-green-400">
+                  ${payouts.filter((payout) => payout.status !== 'completed').reduce((sum, payout) => sum + Number(payout.net_amount || payout.amount || 0), 0).toFixed(2)}
+                </div>
+              </div>
+            </div>
+            <div className="mt-4 space-y-3">
+              {payouts.length === 0 ? <p className="text-zinc-500">No payout records yet.</p> : payouts.slice(0, 10).map((payout) => (
+                <div key={payout.id} className="grid gap-3 rounded-lg bg-zinc-800/50 p-4 sm:grid-cols-[1fr_auto]">
+                  <div>
+                    <div className="font-semibold text-white">{payout.order_number || `Order ${payout.order_id}`} · {payout.product_name || 'Product item'}</div>
+                    <div className="text-xs text-zinc-500">Customer/order item #{payout.order_item_id || '—'} · Qty {payout.quantity || '—'}</div>
+                    <div className="text-xs text-zinc-500">Gross ${Number(payout.gross_amount || 0).toFixed(2)} · Fee ${Number(payout.platform_fee || 0).toFixed(2)}</div>
+                    {payout.hold_reason && <div className="mt-1 text-xs text-red-300">{payout.hold_reason}</div>}
+                  </div>
+                  <div className="text-right">
+                    <div className="font-bold text-green-400">${Number(payout.net_amount || payout.amount || 0).toFixed(2)}</div>
+                    <div className="text-xs capitalize text-zinc-400">{payout.status}</div>
+                    {payout.eligible_at && <div className="text-[11px] text-zinc-500">{payout.status === 'completed' ? 'Paid' : 'Eligible'} {new Date(payout.eligible_at).toLocaleDateString()}</div>}
+                    {payout.external_transfer_id && <div className="max-w-[220px] truncate text-[11px] text-zinc-600">{payout.external_transfer_id}</div>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Quick Actions */}
           {approvalStatus !== 'approved' && (
             <div className="mt-6 rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-5">
               <h3 className={`font-semibold ${approvalStatus === 'rejected' ? 'text-red-300' : 'text-yellow-300'}`}>
