@@ -8821,7 +8821,7 @@ export const db = {
   async markPasswordResetTokenUsed(token: string) {
     const result = await sql`
       UPDATE password_reset_tokens
-      SET used = true, used_at = NOW()
+      SET used = true
       WHERE token = ${token}
       RETURNING *
     `;
