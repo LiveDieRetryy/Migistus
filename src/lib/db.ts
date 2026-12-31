@@ -469,6 +469,8 @@ export const db = {
     if (data.vote_end_date !== undefined) { updates.push(`vote_end_date = $${updates.length + 1}`); values.push(data.vote_end_date); }
     if (data.voteEndDate !== undefined) { updates.push(`vote_end_date = $${updates.length + 1}`); values.push(data.voteEndDate); }
     if (data.details !== undefined) { updates.push(`details = $${updates.length + 1}`); values.push(JSON.stringify(data.details)); }
+    if (data.approvedAt !== undefined) { updates.push(`promoted_at = $${updates.length + 1}`); values.push(data.approvedAt); }
+    if (data.stage_entered_at !== undefined) { updates.push(`stage_entered_at = $${updates.length + 1}`); values.push(data.stage_entered_at); }
 
     if (updates.length === 0) return null;
 

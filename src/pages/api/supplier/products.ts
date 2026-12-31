@@ -83,6 +83,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (status === 'approved') {
         updates.approvedAt = new Date().toISOString();
       } else if (status === 'voting') {
+        updates.stage = 'voting';
+        updates.stage_entered_at = new Date().toISOString();
         updates.votingStartedAt = new Date().toISOString();
         if (votingStats) {
           updates.votingStats = votingStats;
