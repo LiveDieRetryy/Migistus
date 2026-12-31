@@ -63,6 +63,21 @@ function isUnsafeMethod(method: string): boolean {
   return !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
 }
 
+function readSetCookies(headers: Headers): string[] {
+  const cookieHeaders = headers as Headers & { getSetCookie?: () => string[] };
+  if (typeof cookieHeaders.getSetCookie === 'function') {
+    const cookies = cookieHeaders.getSetCookie();
+    if (cookies.length) return cookies.map(normalizeProxyCookie);
+  }
+
+  const combined = headers.get('set-cookie');
+  return combined ? [normalizeProxyCookie(combined)] : [];
+}
+
+function normalizeProxyCookie(cookie: string): string {
+  return cookie.replace(/;\s*Domain=[^;]*/gi, '');
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
     const origin = requestOrigin(req);
@@ -98,9 +113,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       res.setHeader(name, value);
     });
 
-    const responseHeaders = upstream.headers as Headers & { getSetCookie?: () => string[] };
-    const cookies = responseHeaders.getSetCookie?.() || [];
+    const cookies = readSetCookies(upstream.headers);
     if (cookies.length) res.setHeader('Set-Cookie', cookies);
+    if (path === 'auth/admin-login' || path === 'auth/logout' || path === 'auth/status') {
+      res.setHeader('Cache-Control', 'no-store');
+    }
 
     res.status(upstream.status);
     if (upstream.body === null || req.method === 'HEAD') return res.end();
