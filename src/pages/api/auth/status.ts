@@ -1,6 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
+import { getStaffViewRole } from '@/lib/staffViewMode';
+import { isMasterAdminEmail } from '@/lib/adminEmail';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -26,6 +28,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       username: user.username,
       email: user.email,
       tier: user.tier || 'Initiate',
+      staffRole: isMasterAdminEmail(user.email)
+        ? getStaffViewRole(req) || session.staffRole
+        : session.staffRole,
+      realStaffRole: session.staffRole,
+      staffViewOnly: isMasterAdminEmail(user.email) && Boolean(getStaffViewRole(req)),
+      isMasterAdmin: isMasterAdminEmail(user.email),
       firstName: user.first_name || '',
       lastName: user.last_name || '',
       avatar: user.avatar || null,

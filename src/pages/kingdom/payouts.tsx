@@ -19,14 +19,19 @@ export default function PayoutLedgerPage() {
   }, { total: 0, pending: 0, held: 0 });
 
   const update = async (payoutId: number, action: 'hold' | 'release-hold') => {
-    const reason = action === 'hold' ? window.prompt('Why is this payout held?') : '';
-    if (action === 'hold' && !reason) return;
+    const reason = window.prompt(
+      action === 'hold' ? 'Why is this payout held?' : 'Reason for releasing this payout hold'
+    );
+    if (!reason || reason.trim().length < 10) return;
     const response = await fetch('/api/payouts', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ payoutId, action, reason }),
     });
     if (response.ok) load();
+    else if (response.status === 202) {
+      alert('Approval requested. Ask the Master Admin to approve it in Systems & Staff, then retry.');
+    }
   };
 
   return (

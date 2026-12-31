@@ -11,9 +11,16 @@ import { sendEmail } from '@/lib/email';
 import {
   createTrustedAdminDevice,
   isTrustedAdminDevice,
+  recordStaffSecurityEvent,
 } from '@/lib/trustedDevices';
+import { staffPortalPath, type StaffRole } from '@/lib/staffRoles';
 
 const hashCode = (code: string) => createHash('sha256').update(code).digest('hex');
+
+async function resolveStaffRole(userId: number): Promise<StaffRole> {
+  const profile = await db.getStaffRole(userId);
+  return profile?.role || 'super_admin';
+}
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -97,6 +104,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(401).json({ error: 'Invalid verification code' });
     }
     await sql`UPDATE admin_mfa_challenges SET used_at = CURRENT_TIMESTAMP WHERE id = ${challengeId}::uuid`;
+    const currentStaffProfile = await db.getStaffRole(current.user_id);
+    if (currentStaffProfile?.active === false) {
+      return res.status(403).json({ error: 'This staff account is inactive' });
+    }
+    const currentRole = await resolveStaffRole(current.user_id);
     const token = await createSession(current.user_id, current.username, current.email, current.tier, {
       ipAddress: getClientIp(req),
       userAgent: req.headers['user-agent'],
@@ -104,6 +116,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     setSessionCookie(res, token, current.tier);
     if (trustDevice === true) {
       await createTrustedAdminDevice(res, current.user_id, req);
+      try {
+        await recordStaffSecurityEvent({
+          userId: Number(current.user_id),
+          eventType: 'trusted_device_created',
+          severity: 'high',
+          details: { challengeId },
+          req,
+        });
+      } catch (error) {
+        console.error('Failed to record trusted device creation:', error);
+      }
     }
     try {
       await db.createAnalyticsEvent({
@@ -126,7 +149,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     } catch (error) {
       console.error('Failed to queue Admin sign-in alert:', error);
     }
-    return res.status(200).json({ success: true, mfaVerified: true });
+    return res.status(200).json({
+      success: true,
+      mfaVerified: true,
+      staffRole: currentRole,
+      portalPath: staffPortalPath(currentRole),
+    });
   }
 
   if (!username || !password) {
@@ -156,6 +184,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         code: 'PASSWORD_RESET_REQUIRED',
       });
     }
+    const staffProfile = await db.getStaffRole(adminUser.id);
+    if (staffProfile && staffProfile.active === false) {
+      return res.status(403).json({ error: 'This staff account is inactive' });
+    }
+    const staffRole = await resolveStaffRole(adminUser.id);
     if (needsPasswordRehash(passwordHash)) {
       await db.updateUser(adminUser.id, {
         passwordHash: await bcrypt.hash(password, BCRYPT_COST),
@@ -168,9 +201,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         userAgent: req.headers['user-agent'],
       });
       setSessionCookie(res, token, 'Admin');
+      try {
+        await recordStaffSecurityEvent({
+          userId: Number(adminUser.id),
+          eventType: 'trusted_device_login',
+          severity: 'info',
+          details: { role: staffRole },
+          req,
+        });
+      } catch (error) {
+        console.error('Failed to record trusted device login:', error);
+      }
       return res.status(200).json({
         success: true,
         trustedDevice: true,
+        staffRole,
+        portalPath: staffPortalPath(staffRole),
         user: sanitizeAdminUser(adminUser),
       });
     }
@@ -194,6 +240,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       challengeId,
       maskedEmail: adminUser.email.replace(/(^.).*(@.*$)/, '$1***$2'),
       user: sanitizeAdminUser(adminUser),
+      staffRole,
     });
   } catch (error) {
     console.error("Admin login error:", error);

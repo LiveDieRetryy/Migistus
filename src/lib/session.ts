@@ -4,12 +4,19 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type { IncomingMessage } from 'http';
+import type { StaffRole } from './staffRoles';
+import { isMasterAdminEmail } from './adminEmail';
 
 export interface Session {
   userId: number;
   username: string;
   email: string;
   tier: string;
+  staffRole?: StaffRole;
+  realStaffRole?: StaffRole;
+  staffViewOnly?: boolean;
+  staffAllowedPermissions?: string[];
+  staffDeniedPermissions?: string[];
   createdAt: number;
   expiresAt: number;
   lastActivity: number;
@@ -163,6 +170,9 @@ export async function getSession(token: string): Promise<Session | null> {
         username: dbSession.username,
         email: dbSession.email,
         tier: dbSession.tier || 'Initiate',
+        staffRole: dbSession.staff_role || (dbSession.tier === 'Admin' ? 'super_admin' : undefined),
+        staffAllowedPermissions: dbSession.staff_allowed_permissions || [],
+        staffDeniedPermissions: dbSession.staff_denied_permissions || [],
         createdAt: new Date(dbSession.created_at).getTime(),
         expiresAt: new Date(dbSession.expires_at).getTime(),
         lastActivity: Date.now(),
@@ -298,7 +308,96 @@ export async function requireAdmin(req: NextApiRequest, res: NextApiResponse): P
     });
     return null;
   }
-  
+
+  const { hasStaffPermission, requiredPermissionForApi } = await import('./staffRoles');
+  const { getStaffViewRole } = await import('./staffViewMode');
+  const realRole = session.staffRole || 'super_admin';
+  const viewRole = realRole === 'super_admin' && isMasterAdminEmail(session.email)
+    ? getStaffViewRole(req)
+    : null;
+  const role = viewRole || realRole;
+  if (viewRole && req.method && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    res.status(403).json({
+      error: 'Staff view mode is read-only',
+      code: 'STAFF_VIEW_READ_ONLY',
+    });
+    return null;
+  }
+  const permission = requiredPermissionForApi(req.url || '', req.method);
+  if (!hasStaffPermission(role, permission, {
+    allowed: session.staffAllowedPermissions,
+    denied: session.staffDeniedPermissions,
+  })) {
+    res.status(403).json({
+      success: false,
+      error: `Forbidden - ${role} cannot perform this operation`,
+      code: 'STAFF_PERMISSION_REQUIRED',
+    });
+    return null;
+  }
+
+  const mutableRequest = req as NextApiRequest & { __staffAuditAttached?: boolean };
+  if (!mutableRequest.__staffAuditAttached && req.method && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    mutableRequest.__staffAuditAttached = true;
+    const requestBody = req.body && typeof req.body === 'object'
+      ? { ...req.body }
+      : undefined;
+    if (requestBody) {
+      delete requestBody.password;
+      delete requestBody.currentPassword;
+      delete requestBody.newPassword;
+      delete requestBody.token;
+    }
+
+    res.once('finish', () => {
+      void getDb()
+        .then((db) => db.logAdminAction({
+          adminId: session.userId,
+          action: `staff_${req.method!.toLowerCase()}_api`,
+          targetType: 'api',
+          targetId: String(req.url || '').slice(0, 100),
+          details: {
+            role,
+            permission,
+            method: req.method,
+            path: req.url,
+            status: res.statusCode,
+            request: requestBody,
+          },
+          ipAddress: String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || ''),
+          userAgent: String(req.headers['user-agent'] || ''),
+        }))
+        .catch((error) => console.error('Failed to record staff audit event:', error));
+    });
+  }
+
+  return {
+    ...session,
+    realStaffRole: realRole,
+    staffRole: role,
+    staffViewOnly: Boolean(viewRole),
+  };
+}
+
+export async function requireStaffPermission(
+  req: NextApiRequest,
+  res: NextApiResponse,
+  permission: import('./staffRoles').StaffPermission
+): Promise<Session | null> {
+  const session = await requireAdmin(req, res);
+  if (!session) return null;
+
+  const { hasStaffPermission } = await import('./staffRoles');
+  const role = session.staffRole || 'super_admin';
+  if (!hasStaffPermission(role, permission)) {
+    res.status(403).json({
+      success: false,
+      error: `Forbidden - ${role} cannot perform this operation`,
+      code: 'STAFF_PERMISSION_REQUIRED',
+    });
+    return null;
+  }
+
   return session;
 }
 

@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { sql } from '@vercel/postgres';
 import { getSessionFromRequest, requireAdmin } from '@/lib/session';
+import { requireStaffApproval } from '@/lib/staffApprovals';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await getSessionFromRequest(req);
@@ -61,6 +62,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (action === 'hold' && !reason) {
       return res.status(400).json({ error: 'Hold reason is required' });
     }
+    if (!await requireStaffApproval(
+      req,
+      res,
+      admin,
+      `payout_${action}`,
+      'payout',
+      payoutId,
+      { action, reason }
+    )) return;
     const result = await sql`
       UPDATE payouts
       SET status = ${action === 'hold' ? 'held' : 'pending'},

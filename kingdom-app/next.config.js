@@ -62,6 +62,14 @@ const nextConfig = {
   async rewrites() {
     return [
       {
+        source: '/staff/:role/moderation',
+        destination: '/moderation',
+      },
+      {
+        source: '/staff/:role/:path+',
+        destination: '/kingdom/:path*',
+      },
+      {
         source: '/images/:path*',
         destination: `${backendUrl}/images/:path*`,
       },

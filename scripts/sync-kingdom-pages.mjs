@@ -76,6 +76,10 @@ for (const page of [
 
 const dashboardSource = path.join(sourcePagesRoot, 'kingdom', 'index.tsx');
 await writeWrapper(dashboardSource, path.join(kingdomAppRoot, 'index.tsx'));
+await writeWrapper(
+  path.join(sourcePagesRoot, 'staff', '[role].tsx'),
+  path.join(kingdomAppRoot, 'staff', '[role].tsx')
+);
 
 const currentPackage = JSON.parse(
   await readFile(path.join(repositoryRoot, 'package.json'), 'utf8')

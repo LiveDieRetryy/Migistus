@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from '@/lib/db';
 import { getSessionFromRequest, requireAdmin, requireAuth } from '@/lib/session';
 import { sanitizeAdminUser, sanitizePublicUser } from '@/lib/userSanitizer';
+import { requireStaffApproval } from '@/lib/staffApprovals';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const { id } = req.query;
@@ -173,6 +174,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     try {
       const adminSession = await requireAdmin(req, res);
       if (!adminSession) return;
+      if (!await requireStaffApproval(
+        req, res, adminSession, 'user_delete', 'user', userId, {}
+      )) return;
 
       console.log(`🗑️ DELETE request for user ID: ${userId}`);
       console.log("🔐 Deleting user from database");

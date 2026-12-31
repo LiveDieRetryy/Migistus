@@ -65,7 +65,8 @@ export default function RefundsPage() {
           status: newStatus,
           notes: actionNotes,
           processedAt: new Date().toISOString(),
-          processedBy: 'admin'
+          processedBy: 'admin',
+          confirmationReason: actionNotes,
         }),
       });
 
@@ -77,6 +78,8 @@ export default function RefundsPage() {
           setActionNotes("");
           setSuccessMessage("");
         }, 1500);
+      } else if (response.status === 202) {
+        setSuccessMessage("Approval requested. Retry after the Master Admin approves it.");
       } else {
         const error = await response.json();
         setErrorMessage(error.error || "Failed to update refund");
@@ -91,6 +94,8 @@ export default function RefundsPage() {
 
   const handleDeleteRefund = async (refundId: string) => {
     if (!confirm("Are you sure you want to delete this refund request?")) return;
+    const confirmationReason = window.prompt("Reason for deleting this refund request");
+    if (!confirmationReason || confirmationReason.trim().length < 10) return;
 
     setProcessing(true);
     setErrorMessage("");
@@ -98,9 +103,13 @@ export default function RefundsPage() {
     try {
       const response = await fetch(`/api/refunds/${refundId}`, {
         method: "DELETE",
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmationReason }),
       });
 
-      if (response.ok) {
+      if (response.status === 202) {
+        setSuccessMessage("Approval requested. Retry after the Master Admin approves it.");
+      } else if (response.ok) {
         setSuccessMessage("Refund deleted successfully!");
         await loadRefunds();
         setTimeout(() => {

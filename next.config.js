@@ -65,6 +65,11 @@ const nextConfig = {
         permanent: false,
       },
       {
+        source: '/staff/:path*',
+        destination: `${kingdomUrl}/staff/:path*`,
+        permanent: false,
+      },
+      {
         source: '/moderation',
         destination: `${kingdomUrl}/moderation`,
         permanent: false,

@@ -4,6 +4,7 @@ import { requireAdmin } from '@/lib/session';
 import { db } from '@/lib/db';
 import { BCRYPT_COST, validateNewPassword } from '@/lib/passwords';
 import { revokeTrustedAdminDevices } from '@/lib/trustedDevices';
+import { requireStaffApproval } from '@/lib/staffApprovals';
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -33,6 +34,15 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
+    if (!await requireStaffApproval(
+      req,
+      res,
+      session,
+      'staff_password_reset',
+      'user',
+      Number(userId),
+      { target: user.email }
+    )) return;
 
     // Hash the new password
     const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_COST);

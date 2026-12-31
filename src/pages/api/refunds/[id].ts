@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
+import { requireStaffApproval } from '@/lib/staffApprovals';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await requireAdmin(req, res);
@@ -27,6 +28,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
   } else if (req.method === "PATCH") {
     try {
+      if (!await requireStaffApproval(
+        req,
+        res,
+        session,
+        'refund_decision',
+        'refund',
+        refundId,
+        { status: req.body?.status, notes: req.body?.notes }
+      )) return;
       const refund = await db.updateRefund(refundId, req.body);
       
       if (refund) {
@@ -40,6 +50,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
   } else if (req.method === "DELETE") {
     try {
+      if (!await requireStaffApproval(
+        req, res, session, 'refund_delete', 'refund', refundId, {}
+      )) return;
       await db.deleteRefund(refundId);
       return res.status(200).json({ success: true, message: "Refund deleted successfully" });
     } catch (err) {

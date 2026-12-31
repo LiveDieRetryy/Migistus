@@ -1,6 +1,6 @@
 // Admin endpoint to remove a follow relationship for testing
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getSessionFromRequest } from '@/lib/session';
+import { requireAdmin } from '@/lib/session';
 import { db } from '@/lib/db';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -9,10 +9,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    const session = await getSessionFromRequest(req);
-    if (!session || (session.userId !== 1 && session.tier !== 'Admin')) {
-      return res.status(403).json({ error: 'Admin access required' });
-    }
+    const session = await requireAdmin(req, res);
+    if (!session) return;
 
     const { followerId, followingId } = req.body;
 

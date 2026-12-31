@@ -58,7 +58,7 @@ export default function AdminLoginPage() {
           username: form.username,
           redirectTo: "/kingdom",
         });
-        window.location.href = "/kingdom";
+        window.location.href = data.portalPath || "/kingdom";
         return;
       }
 

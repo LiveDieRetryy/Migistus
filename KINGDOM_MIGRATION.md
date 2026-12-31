@@ -55,6 +55,14 @@ methods, request bodies, multipart uploads, and response headers.
   rate limits, MFA, CSRF-origin controls, and session expiration.
 - A Kingdom frontend deployment has no database, Stripe, SMTP, or payout
   credentials of its own.
+- Admin accounts can receive `support`, `supplier_reviewer`, `operations`,
+  `finance`, or `marketing` roles. The server enforces role permissions and
+  optional per-user task overrides on every Admin API request.
+- Staff logins land on role-specific `/staff/<role>` portals. The Super Admin
+  can preview each workspace read-only from the crown menu.
+- The Master Admin can assign roles, grant/deny individual tasks, inspect audit
+  and security events, revoke sessions/trusted devices, and resolve approval
+  requests from `/kingdom/system-status`.
 - `PUBLIC_KINGDOM_REDIRECT` controls public Admin UI routing. It defaults to
   enabled; set it to `false` on the public project for immediate rollback to
   the retained `/kingdom` pages after redeploy.
@@ -97,8 +105,9 @@ npm run build:kingdom
 npm run smoke:kingdom
 ```
 
-`audit:kingdom` traces the 30 Kingdom/login page entry points through 56 shared
-dependencies and verifies that all 62 current API references resolve to an
+`audit:kingdom` traces the 32 Kingdom, staff, and login page entry points
+through 60 shared dependencies and verifies that all 72 current API references
+resolve to an
 existing backend route. The counts are intentionally checked in the generated
 `kingdom-app/migration-audit.json` report.
 

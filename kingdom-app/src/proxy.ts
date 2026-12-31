@@ -6,6 +6,14 @@ function getBackendOrigin(): string {
     || (process.env.NODE_ENV === 'production' ? 'https://www.migistus.com' : 'http://localhost:3000');
 }
 
+const STAFF_PATHS: Record<string, string[]> = {
+  support: ['support', 'users', 'moderation', 'operations'],
+  supplier_reviewer: ['suppliers', 'supplier-products', 'support', 'operations'],
+  operations: ['users', 'operations', 'support', 'lifecycle', 'products', 'analytics', 'moderation', 'live-drops', 'coming-soon', 'voting', 'voting-config', 'voting-stats', 'product-pool', 'staff-picks'],
+  finance: ['payouts', 'refunds', 'analytics', 'operations'],
+  marketing: ['users', 'marketing', 'analytics', 'operations', 'email-templates'],
+};
+
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   if (pathname === '/admin-login'
@@ -30,6 +38,29 @@ export async function proxy(request: NextRequest) {
     const data = await response.json();
     if (!data?.authenticated || data?.user?.tier !== 'Admin') {
       return NextResponse.redirect(loginUrl);
+    }
+    const role = data.user.staffRole || 'super_admin';
+    if (pathname.startsWith('/kingdom') && role !== 'super_admin') {
+      const suffix = pathname === '/kingdom' ? '' : pathname.slice('/kingdom'.length);
+      return NextResponse.redirect(
+        new URL(`/staff/${role.replace('_', '-')}${suffix}`, request.url)
+      );
+    }
+    if (pathname === '/moderation' && role !== 'super_admin') {
+      return NextResponse.redirect(new URL(`/staff/${role.replace('_', '-')}/moderation`, request.url));
+    }
+    if (pathname.startsWith('/staff/') && role === 'super_admin') {
+      return NextResponse.redirect(new URL('/kingdom', request.url));
+    }
+    if (pathname.startsWith('/staff/') && !pathname.startsWith(`/staff/${role.replace('_', '-')}`)) {
+      return NextResponse.redirect(new URL(`/staff/${role.replace('_', '-')}`, request.url));
+    }
+    if (role !== 'super_admin' && pathname.startsWith(`/staff/${role.replace('_', '-')}/`)) {
+      const suffix = pathname.slice(`/staff/${role.replace('_', '-')}/`.length);
+      const allowed = STAFF_PATHS[role] || [];
+      if (!allowed.some((page) => suffix === page || suffix.startsWith(`${page}/`))) {
+        return NextResponse.redirect(new URL(`/staff/${role.replace('_', '-')}`, request.url));
+      }
     }
 
     return NextResponse.next();

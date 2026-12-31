@@ -275,12 +275,20 @@ export default function ProductPoolEditor() {
       // Find the product to get its slug
       const product = products.find(p => p.id === productId);
       if (!product) return;
+      const confirmationReason = window.prompt("Reason for deleting this product");
+      if (!confirmationReason || confirmationReason.trim().length < 10) return;
       
       const productSlug = product.slug || slugify(product.name);
       const res = await fetch(`/api/products/${productSlug}`, {
-        method: "DELETE"
+        method: "DELETE",
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmationReason }),
       });
 
+      if (res.status === 202) {
+        alert("Approval requested. Retry after the Master Admin approves the deletion.");
+        return;
+      }
       if (!res.ok) throw new Error("Delete failed");
 
       setProducts(prev => prev.filter(p => p.id !== productId));

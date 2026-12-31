@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { productStorage } from '@/utils/productStorageV2';
 import { requireAdmin } from '@/lib/session';
+import { requireStaffApproval } from '@/lib/staffApprovals';
 import { sanitizeRichText } from '@/lib/htmlSanitizer';
 import { db } from '@/lib/db';
 import { normalizeProductNumbers } from '@/lib/products';
@@ -141,7 +142,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!session) return;
 
     // Delete product
-    const numericId = parseInt(id, 10);
+    const numericId = Number.isInteger(Number(id))
+      ? Number(id)
+      : Number((await productStorage.getProductBySlug(id))?.id);
+    if (!Number.isInteger(numericId)) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+    if (!await requireStaffApproval(
+      req, res, session, 'product_delete', 'product', numericId, { identifier: id }
+    )) return;
     
     await productStorage.deleteProduct(numericId);
     

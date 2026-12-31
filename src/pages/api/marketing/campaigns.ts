@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
+import { requireStaffApproval } from '@/lib/staffApprovals';
 import { createHash } from 'crypto';
 
 function escapeHtml(value: string) {
@@ -101,6 +102,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           requestKey,
         });
       }
+      if (!await requireStaffApproval(
+        req,
+        res,
+        session,
+        sendImmediately ? 'campaign_send' : 'campaign_schedule',
+        'campaign',
+        requestKey,
+        { name, subject, channel, targetAudience, recipientCount: targetUsers.length }
+      )) return;
 
       const duplicate = await db.getCampaignByRequestKey(requestKey);
       if (duplicate) {

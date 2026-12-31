@@ -82,10 +82,33 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   `;
 
   const counts = result.rows[0];
+  const role = session.staffRole || 'super_admin';
+  const roleCounts: Record<string, string[]> = {
+    support: ['support_tickets', 'reports'],
+    supplier_reviewer: ['supplier_applications', 'product_reviews', 'document_reviews', 'suspended_suppliers', 'support_tickets'],
+    operations: ['supplier_applications', 'product_reviews', 'document_reviews', 'reports', 'suspended_suppliers', 'support_tickets'],
+    finance: ['refunds', 'payout_exceptions', 'support_tickets'],
+    marketing: ['failed_emails', 'support_tickets'],
+  };
+  const roleKinds: Record<string, string[]> = {
+    support: ['support', 'report'],
+    supplier_reviewer: ['supplier-application', 'product-review', 'document', 'support'],
+    operations: ['supplier-application', 'product-review', 'document', 'report', 'support'],
+    finance: ['refund', 'support'],
+    marketing: ['support'],
+  };
+  const visibleCounts = role === 'super_admin'
+    ? counts
+    : Object.fromEntries(
+        Object.entries(counts).filter(([key]) => roleCounts[role]?.includes(key))
+      );
+  const visibleQueue = role === 'super_admin'
+    ? recent.rows
+    : recent.rows.filter((item) => roleKinds[role]?.includes(String(item.kind)));
   const now = Date.now();
   return res.status(200).json({
-    counts,
-    queue: recent.rows.map((item) => ({
+    counts: visibleCounts,
+    queue: visibleQueue.map((item) => ({
       ...item,
       overdue: now - new Date(item.created_at).getTime() > 72 * 60 * 60 * 1000,
       ageHours: Math.max(0, Math.floor((now - new Date(item.created_at).getTime()) / 3600000)),

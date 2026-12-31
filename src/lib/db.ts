@@ -62,6 +62,16 @@ export const db = {
     return result.rows;
   },
 
+  async getStaffRole(userId: number) {
+    const result = await sql`
+      SELECT role, active
+      FROM staff_profiles
+      WHERE user_id = ${userId}
+      LIMIT 1
+    `;
+    return result.rows[0] || null;
+  },
+
   async createUser(data: {
     username: string;
     email: string;
@@ -224,12 +234,26 @@ export const db = {
 
   async getSession(sessionId: string) {
     const result = await sql`
-      SELECT s.*, u.* 
+      SELECT s.*, u.*,
+        sp.role AS staff_role,
+        sp.active AS staff_active,
+        ARRAY(
+          SELECT permission
+          FROM staff_permission_overrides
+          WHERE user_id = u.id AND allowed = true
+        ) AS staff_allowed_permissions,
+        ARRAY(
+          SELECT permission
+          FROM staff_permission_overrides
+          WHERE user_id = u.id AND allowed = false
+        ) AS staff_denied_permissions
       FROM sessions s
       JOIN users u ON s.user_id = u.id
+      LEFT JOIN staff_profiles sp ON sp.user_id = u.id
       WHERE s.session_id = ${sessionId}
         AND s.expires_at > CURRENT_TIMESTAMP
         AND s.revoked_at IS NULL
+        AND (u.tier <> 'Admin' OR sp.user_id IS NULL OR sp.active = true)
       LIMIT 1
     `;
     return result.rows[0] || null;
@@ -1104,16 +1128,20 @@ export const db = {
     targetId?: number;
     details?: any;
     ipAddress?: string;
+    userAgent?: string;
   }) {
     const result = await sql`
-      INSERT INTO admin_audit_logs (admin_id, action, target_type, target_id, details, ip_address)
+      INSERT INTO admin_audit_logs (
+        admin_id, action, target_type, target_id, details, ip_address, user_agent
+      )
       VALUES (
         ${data.adminId},
         ${data.action},
         ${data.targetType || null},
         ${data.targetId || null},
         ${JSON.stringify(data.details || {})},
-        ${data.ipAddress || null}
+        ${data.ipAddress || null},
+        ${data.userAgent || null}
       )
       RETURNING *
     `;

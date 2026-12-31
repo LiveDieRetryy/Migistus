@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { sendEmail, emailTemplates } from '@/lib/email';
 import { requireAdmin } from '@/lib/session';
 import { APP_URL } from '@/lib/email';
+import { requireStaffApproval } from '@/lib/staffApprovals';
 
 interface SupplierApplication {
   id: string;
@@ -84,6 +85,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!application) {
         return res.status(404).json({ error: 'Application not found' });
       }
+      if (!await requireStaffApproval(
+        req,
+        res,
+        session,
+        `supplier_application_${action}`,
+        'supplier_application',
+        appId,
+        { action, reviewNotes }
+      )) return;
 
       if (action === 'approve') {
         const supplierUser = await db.getUser(application.email);

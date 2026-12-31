@@ -1,7 +1,7 @@
 // Admin endpoint to set a conversation to pending status for testing
 import { NextApiRequest, NextApiResponse } from 'next';
 import { sql } from '@vercel/postgres';
-import { getSessionFromRequest } from '@/lib/session';
+import { requireAdmin } from '@/lib/session';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') {
@@ -9,10 +9,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    const session = await getSessionFromRequest(req);
-    if (!session || session.tier !== 'Admin') {
-      return res.status(403).json({ error: 'Admin access required' });
-    }
+    const session = await requireAdmin(req, res);
+    if (!session) return;
 
     const conversationId = req.query.conversationId || req.body?.conversationId;
 

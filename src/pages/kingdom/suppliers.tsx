@@ -129,13 +129,20 @@ export default function KingdomSuppliers() {
         ''
       );
       if (reviewNotes === null) return;
+      if (reviewNotes.trim().length < 10) {
+        alert('Please provide at least 10 characters for the approval record.');
+        return;
+      }
       const response = await fetch('/api/admin/process-supplier-application', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ applicationId, action, reviewNotes })
       });
 
-      if (response.ok) {
+      if (response.status === 202) {
+        alert('Approval requested. Retry after the Master Admin approves it.');
+        return;
+      } else if (response.ok) {
         const data = await response.json();
         
         // Update local state

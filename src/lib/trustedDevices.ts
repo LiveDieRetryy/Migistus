@@ -88,3 +88,26 @@ export async function revokeTrustedAdminDevices(userId: number): Promise<number>
   `;
   return result.rows.length;
 }
+
+export async function recordStaffSecurityEvent(data: {
+  userId: number;
+  eventType: string;
+  severity?: 'info' | 'medium' | 'high' | 'critical';
+  details?: Record<string, unknown>;
+  req: NextApiRequest;
+}): Promise<void> {
+  const forwardedFor = data.req.headers['x-forwarded-for'];
+  await sql`
+    INSERT INTO staff_security_events (
+      user_id, event_type, severity, details, ip_address, user_agent
+    )
+    VALUES (
+      ${data.userId},
+      ${data.eventType},
+      ${data.severity || 'info'},
+      ${JSON.stringify(data.details || {})},
+      ${Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor || data.req.socket.remoteAddress || null},
+      ${String(data.req.headers['user-agent'] || '')}
+    )
+  `;
+}

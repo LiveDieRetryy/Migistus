@@ -6,6 +6,7 @@ import { requireAdmin } from '@/lib/session';
 import { sanitizeRichText } from '@/lib/htmlSanitizer';
 import { normalizeProductNumbers } from '@/lib/products';
 import { getSessionFromRequest } from '@/lib/session';
+import { requireStaffApproval } from '@/lib/staffApprovals';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -89,6 +90,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!session) return;
       const { id } = req.query;
       if (!id) return res.status(400).json({ error: 'Missing ID to delete' });
+      if (!await requireStaffApproval(
+        req, res, session, 'product_delete', 'product', String(id), {}
+      )) return;
       
       await db.deleteProduct(parseInt(id as string));
       // Invalidate all product list caches

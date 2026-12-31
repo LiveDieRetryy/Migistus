@@ -103,6 +103,8 @@ export default function KingdomMarketing() {
         `Send this campaign to ${previewData.preview.recipientCount} users?\nInbox recipients: ${previewData.preview.inboxRecipients}\nEmail recipients: ${previewData.preview.emailRecipients}`
       );
       if (!approved) return;
+      const confirmationReason = window.prompt('Reason and intended outcome for this campaign');
+      if (!confirmationReason || confirmationReason.trim().length < 10) return;
       const tierAudience = ['Initiate', 'Guild', 'MIGISTUS', 'Supplier'].includes(newCampaign.recipients)
         ? 'specific_tiers'
         : newCampaign.recipients;
@@ -119,9 +121,13 @@ export default function KingdomMarketing() {
             tiers: tierAudience === 'specific_tiers' ? [newCampaign.recipients] : [],
           },
           sendImmediately: true,
+          confirmationReason,
         }),
       });
       const data = await response.json();
+      if (response.status === 202) {
+        throw new Error('Approval requested. Retry after the Master Admin approves the campaign.');
+      }
       if (!response.ok) {
         throw new Error(data.error || 'Campaign failed');
       }

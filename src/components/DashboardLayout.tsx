@@ -102,6 +102,14 @@ const NAVIGATION_ITEMS = [
     description: "Performance insights",
     category: "analytics"
   },
+  {
+    id: "system-status",
+    title: "Systems & Staff",
+    icon: "🧭",
+    href: "/kingdom/system-status",
+    description: "Roles, approvals, security, and readiness",
+    category: "settings"
+  },
   // Settings & Moderation
   {
     id: "settings",
@@ -162,6 +170,14 @@ const QUICK_ACTIONS = [
   },
 ];
 
+const STAFF_NAVIGATION: Record<string, ReadonlySet<string>> = {
+  support: new Set(['dashboard', 'users', 'operations', 'support', 'moderation']),
+  supplier_reviewer: new Set(['dashboard', 'operations', 'support', 'suppliers', 'supplier-products']),
+  operations: new Set(['dashboard', 'users', 'operations', 'support', 'lifecycle', 'products', 'analytics', 'moderation']),
+  finance: new Set(['dashboard', 'operations', 'analytics', 'payouts', 'refunds']),
+  marketing: new Set(['dashboard', 'users', 'operations', 'marketing', 'analytics']),
+};
+
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
@@ -169,6 +185,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [activeItem, setActiveItem] = useState("");  
   const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [diagnosticsData, setDiagnosticsData] = useState<{
     refunds: any[];
     reports: any[];
@@ -186,6 +203,21 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     "healthy" | "warning" | "error"
   >("healthy");
   const [lastSync, setLastSync] = useState<Date>(new Date());
+  const staffRole = user?.staffRole;
+  const staffBase = staffRole && staffRole !== 'super_admin'
+    ? `/staff/${staffRole.replace('_', '-')}`
+    : null;
+  const visibleNavigation = NAVIGATION_ITEMS.filter((item) =>
+    (item.id !== 'system-status' || user?.isMasterAdmin)
+    && (!staffRole || staffRole === 'super_admin' || STAFF_NAVIGATION[staffRole]?.has(item.id))
+  );
+  const portalHref = (href: string) => {
+    if (!staffBase) return href;
+    if (href === '/moderation') return `${staffBase}/moderation`;
+    if (href === '/kingdom') return staffBase;
+    if (href.startsWith('/kingdom/')) return `${staffBase}${href.slice('/kingdom'.length)}`;
+    return href;
+  };
 
   useEffect(() => {
     if (!authLoading && user?.tier !== "Admin") {
@@ -195,8 +227,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
   // Set active item based on current route
   useEffect(() => {
-    const currentPath = router.pathname;
-    const activeNavItem = NAVIGATION_ITEMS.find((item) => item.href === currentPath);
+    const currentPath = router.asPath.split('?')[0];
+    const activeNavItem = NAVIGATION_ITEMS.find((item) => portalHref(item.href) === currentPath);
     if (activeNavItem) {
       setActiveItem(activeNavItem.id);
     }
@@ -329,9 +361,14 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           <div className="flex items-center justify-between">
             {!isCollapsed && (
               <div className="flex items-center gap-4">
-                <div className="w-14 h-14 bg-gradient-to-br from-yellow-400 via-yellow-500 to-yellow-600 rounded-2xl flex items-center justify-center text-black font-black text-2xl shadow-lg shadow-yellow-500/30 animate-pulse">
+                <button
+                  type="button"
+                  onClick={() => user?.isMasterAdmin && setRoleMenuOpen((open) => !open)}
+                  className="w-14 h-14 bg-gradient-to-br from-yellow-400 via-yellow-500 to-yellow-600 rounded-2xl flex items-center justify-center text-black font-black text-2xl shadow-lg shadow-yellow-500/30 animate-pulse"
+                  title={user?.isMasterAdmin ? 'Switch staff workspace' : 'Kingdom'}
+                >
                   👑
-                </div>
+                </button>
                 <div>
                   <h1 className="text-2xl font-black bg-gradient-to-r from-yellow-400 via-yellow-300 to-yellow-500 bg-clip-text text-transparent mb-0.5">
                     King's Domain
@@ -340,10 +377,55 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                 </div>
               </div>
             )}
-            {isCollapsed && (
-              <div className="w-12 h-12 bg-gradient-to-br from-yellow-400 via-yellow-500 to-yellow-600 rounded-xl flex items-center justify-center text-black font-black text-xl shadow-lg shadow-yellow-500/30 animate-pulse mx-auto">
-                👑
+            {roleMenuOpen && user?.isMasterAdmin && (
+              <div className="absolute left-4 right-4 top-24 z-50 rounded-xl border border-yellow-500/30 bg-zinc-900 p-2 shadow-2xl">
+                <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">View staff workspace</p>
+                {[
+                  ['support', 'Support & Safety'],
+                  ['supplier_reviewer', 'Supplier Review'],
+                  ['operations', 'Operations'],
+                  ['finance', 'Finance & Payouts'],
+                  ['marketing', 'Marketing'],
+                ].map(([role, label]) => (
+                  <button
+                    key={role}
+                    className="block w-full rounded-lg px-3 py-2 text-left text-sm text-zinc-200 hover:bg-yellow-500/10 hover:text-yellow-300"
+                    onClick={async () => {
+                      const response = await fetch('/api/admin/view-as', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ role }),
+                      });
+                      const data = await response.json();
+                      if (response.ok) window.location.assign(data.portalPath);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <button
+                  className="mt-1 block w-full rounded-lg border-t border-zinc-800 px-3 py-2 text-left text-sm text-zinc-400"
+                  onClick={async () => {
+                    const response = await fetch('/api/admin/view-as', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ clear: true }),
+                    });
+                    if (response.ok) window.location.assign('/kingdom');
+                  }}
+                >
+                  Return to Super Admin
+                </button>
               </div>
+            )}
+            {isCollapsed && (
+              <button
+                type="button"
+                onClick={() => user?.isMasterAdmin && setRoleMenuOpen((open) => !open)}
+                className="w-12 h-12 bg-gradient-to-br from-yellow-400 via-yellow-500 to-yellow-600 rounded-xl flex items-center justify-center text-black font-black text-xl shadow-lg shadow-yellow-500/30 animate-pulse mx-auto"
+              >
+                👑
+              </button>
             )}
             <button
               onClick={() => setIsCollapsed(!isCollapsed)}
@@ -359,13 +441,13 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           {/* Dashboard Section */}
           <div>
             <div className="space-y-1.5">
-              {NAVIGATION_ITEMS.filter(item => item.category === 'dashboard').map((item) => {
+              {visibleNavigation.filter(item => item.category === 'dashboard').map((item) => {
                 const isActive = activeItem === item.id;
 
                 return (
                   <Link
                     key={item.id}
-                    href={item.href}
+                    href={portalHref(item.href)}
                     className={`group relative flex items-center gap-4 px-4 py-3.5 rounded-xl transition-all duration-300 ${
                       isActive
                         ? "bg-gradient-to-r from-yellow-500/30 via-yellow-400/20 to-yellow-500/30 border-2 border-yellow-400/60 shadow-lg shadow-yellow-500/20 scale-[1.02]"
@@ -413,14 +495,14 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
               </div>
             )}
             <div className="space-y-1.5">
-              {NAVIGATION_ITEMS.filter(item => item.category === 'core').map((item) => {
+              {visibleNavigation.filter(item => item.category === 'core').map((item) => {
                 const isActive = activeItem === item.id;
                 const badgeValue = item.badge ? getBadgeValue(item.badge) : 0;
 
                 return (
                   <Link
                     key={item.id}
-                    href={item.href}
+                    href={portalHref(item.href)}
                     className={`group relative flex items-center gap-4 px-4 py-3.5 rounded-xl transition-all duration-300 ${
                       isActive
                         ? "bg-gradient-to-r from-yellow-500/30 via-yellow-400/20 to-yellow-500/30 border-2 border-yellow-400/60 shadow-lg shadow-yellow-500/20 scale-[1.02]"
@@ -484,14 +566,14 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
               </div>
             )}
             <div className="space-y-1.5">
-              {NAVIGATION_ITEMS.filter(item => item.category === 'analytics').map((item) => {
+              {visibleNavigation.filter(item => item.category === 'analytics').map((item) => {
                 const isActive = activeItem === item.id;
                 const badgeValue = item.badge ? getBadgeValue(item.badge) : 0;
 
                 return (
                   <Link
                     key={item.id}
-                    href={item.href}
+                    href={portalHref(item.href)}
                     className={`group relative flex items-center gap-4 px-4 py-3.5 rounded-xl transition-all duration-300 ${
                       isActive
                         ? "bg-gradient-to-r from-blue-500/30 via-blue-400/20 to-blue-500/30 border-2 border-blue-400/60 shadow-lg shadow-blue-500/20 scale-[1.02]"
@@ -538,14 +620,14 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
               </div>
             )}
             <div className="space-y-1.5">
-              {NAVIGATION_ITEMS.filter(item => item.category === 'settings').map((item) => {
+              {visibleNavigation.filter(item => item.category === 'settings').map((item) => {
                 const isActive = activeItem === item.id;
                 const badgeValue = item.badge ? getBadgeValue(item.badge) : 0;
 
                 return (
                   <Link
                     key={item.id}
-                    href={item.href}
+                    href={portalHref(item.href)}
                     className={`group relative flex items-center gap-4 px-4 py-3.5 rounded-xl transition-all duration-300 ${
                       isActive
                         ? "bg-gradient-to-r from-orange-500/30 via-orange-400/20 to-orange-500/30 border-2 border-orange-400/60 shadow-lg shadow-orange-500/20 scale-[1.02]"

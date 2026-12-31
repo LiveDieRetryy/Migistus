@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 import { UserStorage3 as UserStorage } from '@/utils/userStorage';
 import { useSessionHeartbeat } from '@/hooks/useSessionHeartbeat';
+import type { StaffRole } from '@/lib/staffRoles';
 
 interface User {
   id: number;
@@ -8,6 +9,10 @@ interface User {
   email: string;
   sessionId: string;
   tier?: string;
+  staffRole?: StaffRole;
+  realStaffRole?: StaffRole;
+  staffViewOnly?: boolean;
+  isMasterAdmin?: boolean;
   firstName?: string;
   lastName?: string;
   avatar?: string | null;

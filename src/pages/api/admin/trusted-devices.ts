@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { sql } from '@vercel/postgres';
 import { requireAdmin } from '@/lib/session';
+import { recordStaffSecurityEvent } from '@/lib/trustedDevices';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const session = await requireAdmin(req, res);
@@ -27,6 +28,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           AND revoked_at IS NULL
         RETURNING id
       `;
+      await recordStaffSecurityEvent({
+        userId: session.userId,
+        eventType: 'trusted_devices_revoked',
+        severity: 'high',
+        details: { count: result.rows.length },
+        req,
+      });
       return res.status(200).json({ revoked: result.rows.length });
     }
 
@@ -43,6 +51,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         AND revoked_at IS NULL
       RETURNING id
     `;
+    if (result.rows[0]) {
+      await recordStaffSecurityEvent({
+        userId: session.userId,
+        eventType: 'trusted_device_revoked',
+        severity: 'high',
+        details: { deviceId: id },
+        req,
+      });
+    }
     return res.status(200).json({ revoked: result.rows.length });
   }
 
