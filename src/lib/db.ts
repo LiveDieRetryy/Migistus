@@ -1147,7 +1147,7 @@ export const db = {
     adminId: number;
     action: string;
     targetType?: string;
-    targetId?: number;
+    targetId?: number | string;
     details?: any;
     ipAddress?: string;
     userAgent?: string;
