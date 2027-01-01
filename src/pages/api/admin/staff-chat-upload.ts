@@ -66,7 +66,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   } catch (error) {
     console.error('Staff chat attachment failed:', error);
     return res.status(400).json({
-      error: error instanceof Error ? error.message : 'Failed to upload attachment',
+      error: 'Attachment upload failed. Check the file type and size.',
     });
   } finally {
     if (filePath && fs.existsSync(/* turbopackIgnore: true */ filePath)) {

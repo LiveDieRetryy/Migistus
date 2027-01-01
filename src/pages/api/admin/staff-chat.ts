@@ -12,6 +12,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const session = await requireAdmin(req, res);
   if (!session) return;
 
+  try {
   if (req.method === 'GET') {
     const action = String(req.query.action || 'channels');
 
@@ -324,4 +325,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   res.setHeader('Allow', ['GET', 'POST', 'DELETE']);
   return res.status(405).json({ error: 'Method not allowed' });
+  } catch (error) {
+    console.error('Staff chat API failed:', error);
+    return res.status(500).json({
+      error: 'Staff chat request failed',
+    });
+  }
 }
