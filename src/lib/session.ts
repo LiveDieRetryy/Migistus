@@ -386,6 +386,10 @@ export async function requireAdmin(req: NextApiRequest, res: NextApiResponse): P
       delete requestBody.currentPassword;
       delete requestBody.newPassword;
       delete requestBody.token;
+      if (String(req.url || '').includes('/api/admin/staff-chat')) {
+        delete requestBody.content;
+        requestBody.contentRedacted = true;
+      }
     }
 
     res.once('finish', () => {

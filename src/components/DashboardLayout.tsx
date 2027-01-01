@@ -43,6 +43,14 @@ const NAVIGATION_ITEMS = [
     category: "core"
   },
   {
+    id: "staff-chat",
+    title: "Staff Comms",
+    icon: "💬",
+    href: "/kingdom/staff-chat",
+    description: "Secure internal staff messaging",
+    category: "core"
+  },
+  {
     id: "payouts",
     title: "Payout Ledger",
     icon: "💳",
@@ -171,11 +179,11 @@ const QUICK_ACTIONS = [
 ];
 
 const STAFF_NAVIGATION: Record<string, ReadonlySet<string>> = {
-  support: new Set(['dashboard', 'users', 'operations', 'support', 'moderation']),
-  supplier_reviewer: new Set(['dashboard', 'operations', 'support', 'suppliers', 'supplier-products']),
-  operations: new Set(['dashboard', 'users', 'operations', 'support', 'lifecycle', 'products', 'analytics', 'moderation']),
-  finance: new Set(['dashboard', 'operations', 'analytics', 'payouts', 'refunds']),
-  marketing: new Set(['dashboard', 'users', 'operations', 'marketing', 'analytics']),
+  support: new Set(['dashboard', 'users', 'operations', 'support', 'staff-chat', 'moderation']),
+  supplier_reviewer: new Set(['dashboard', 'operations', 'support', 'staff-chat', 'suppliers', 'supplier-products']),
+  operations: new Set(['dashboard', 'users', 'operations', 'support', 'staff-chat', 'lifecycle', 'products', 'analytics', 'moderation']),
+  finance: new Set(['dashboard', 'operations', 'staff-chat', 'analytics', 'payouts', 'refunds']),
+  marketing: new Set(['dashboard', 'users', 'operations', 'staff-chat', 'marketing', 'analytics']),
 };
 
 export default function DashboardLayout({ children }: DashboardLayoutProps) {

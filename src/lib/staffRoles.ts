@@ -13,6 +13,7 @@ export type StaffPermission =
   | 'users.read'
   | 'users.write'
   | 'support.manage'
+  | 'staff.chat'
   | 'moderation.manage'
   | 'suppliers.manage'
   | 'products.manage'
@@ -27,6 +28,7 @@ export const STAFF_PERMISSION_TASKS = [
   ['users.read', 'Read user context'],
   ['users.write', 'Manage and enforce users'],
   ['support.manage', 'Manage support queue'],
+  ['staff.chat', 'Use staff communications'],
   ['moderation.manage', 'Moderate reports and content'],
   ['suppliers.manage', 'Review suppliers and documents'],
   ['products.manage', 'Manage products and lifecycle'],
@@ -41,18 +43,21 @@ export const STAFF_PERMISSION_TASKS = [
 const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<StaffPermission>> = {
   super_admin: new Set<StaffPermission>(['admin.all']),
   support: new Set<StaffPermission>([
+    'staff.chat',
     'users.read',
     'support.manage',
     'moderation.manage',
     'operations.read',
   ]),
   supplier_reviewer: new Set<StaffPermission>([
+    'staff.chat',
     'suppliers.manage',
     'products.manage',
     'support.manage',
     'operations.read',
   ]),
   operations: new Set<StaffPermission>([
+    'staff.chat',
     'users.read',
     'products.manage',
     'moderation.manage',
@@ -61,11 +66,13 @@ const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<StaffPermission>> = {
     'operations.read',
   ]),
   finance: new Set<StaffPermission>([
+    'staff.chat',
     'finance.manage',
     'analytics.read',
     'operations.read',
   ]),
   marketing: new Set<StaffPermission>([
+    'staff.chat',
     'marketing.manage',
     'analytics.read',
     'users.read',
@@ -106,6 +113,7 @@ export function staffPortalPath(role: StaffRole): string {
 
 export function requiredPermissionForApi(url: string, method = 'GET'): StaffPermission {
   const path = url.split('?')[0];
+  if (path.includes('/api/admin/staff-chat')) return 'staff.chat';
   if (path.includes('/api/admin/support')
     || path.includes('/api/support/')
     || path === '/api/support'

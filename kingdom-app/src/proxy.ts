@@ -7,11 +7,11 @@ function getBackendOrigin(): string {
 }
 
 const STAFF_PATHS: Record<string, string[]> = {
-  support: ['support', 'users', 'moderation', 'operations'],
-  supplier_reviewer: ['suppliers', 'supplier-products', 'support', 'operations'],
-  operations: ['users', 'operations', 'support', 'lifecycle', 'products', 'analytics', 'moderation', 'live-drops', 'coming-soon', 'voting', 'voting-config', 'voting-stats', 'product-pool', 'staff-picks'],
-  finance: ['payouts', 'refunds', 'analytics', 'operations'],
-  marketing: ['users', 'marketing', 'analytics', 'operations', 'email-templates'],
+  support: ['support', 'staff-chat', 'users', 'moderation', 'operations'],
+  supplier_reviewer: ['suppliers', 'supplier-products', 'support', 'staff-chat', 'operations'],
+  operations: ['users', 'operations', 'support', 'staff-chat', 'lifecycle', 'products', 'analytics', 'moderation', 'live-drops', 'coming-soon', 'voting', 'voting-config', 'voting-stats', 'product-pool', 'staff-picks'],
+  finance: ['payouts', 'refunds', 'staff-chat', 'analytics', 'operations'],
+  marketing: ['users', 'marketing', 'staff-chat', 'analytics', 'operations', 'email-templates'],
 };
 
 export async function proxy(request: NextRequest) {
