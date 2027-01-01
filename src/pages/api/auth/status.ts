@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { getSetupSessionFromRequest } from '@/lib/session';
 import { getStaffViewRole } from '@/lib/staffViewMode';
 import { isMasterAdminEmail } from '@/lib/adminEmail';
+import { STAFF_PERMISSION_TASKS, hasStaffPermission } from '@/lib/staffRoles';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -33,6 +34,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         : session.staffRole,
       realStaffRole: session.staffRole,
       staffViewOnly: isMasterAdminEmail(user.email) && Boolean(getStaffViewRole(req)),
+      staffPermissions: session.staffRole === 'super_admin'
+        ? STAFF_PERMISSION_TASKS.map(([permission]) => permission)
+        : session.staffRole
+          ? STAFF_PERMISSION_TASKS
+              .map(([permission]) => permission)
+              .filter((permission) => hasStaffPermission(session.staffRole!, permission, {
+                allowed: session.staffAllowedPermissions,
+                denied: session.staffDeniedPermissions,
+                roleAllowed: session.roleAllowedPermissions,
+                roleDenied: session.roleDeniedPermissions,
+              }))
+          : [],
       passwordResetRequired: user.password_reset_required === true,
       isMasterAdmin: isMasterAdminEmail(user.email),
       firstName: user.first_name || '',

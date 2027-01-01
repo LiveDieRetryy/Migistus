@@ -13,6 +13,7 @@ interface User {
   realStaffRole?: StaffRole;
   staffViewOnly?: boolean;
   isMasterAdmin?: boolean;
+  staffPermissions?: string[];
   firstName?: string;
   lastName?: string;
   avatar?: string | null;

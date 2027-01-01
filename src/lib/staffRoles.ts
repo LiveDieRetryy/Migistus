@@ -113,6 +113,7 @@ export function staffPortalPath(role: StaffRole): string {
 
 export function requiredPermissionForApi(url: string, method = 'GET'): StaffPermission {
   const path = url.split('?')[0];
+  if (path.includes('/api/admin/approvals')) return 'operations.read';
   if (path.includes('/api/admin/staff-chat')) return 'staff.chat';
   if (path.includes('/api/admin/support')
     || path.includes('/api/support/')

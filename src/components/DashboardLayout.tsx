@@ -317,6 +317,9 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
   if (user?.tier !== "Admin") {
     return null;
   }
+  if (user.staffRole && user.staffRole !== 'super_admin') {
+    return <>{children}</>;
+  }
 
   const getStatusColor = () => {
     switch (systemStatus) {

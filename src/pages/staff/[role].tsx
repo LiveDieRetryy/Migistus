@@ -110,12 +110,38 @@ export default function StaffPortalPage() {
   }, [config]);
 
   const title = useMemo(() => config?.title || 'Staff Portal', [config]);
+  const canUseLink = (href: string) => {
+    const permission = href.includes('/moderation')
+      ? 'moderation.manage'
+      : href.includes('/support')
+        ? 'support.manage'
+        : href.includes('/suppliers')
+          ? 'suppliers.manage'
+          : href.includes('/supplier-products')
+            ? 'products.manage'
+            : href.includes('/products') || href.includes('/lifecycle') || href.includes('/live-drops')
+              ? 'products.manage'
+              : href.includes('/payouts') || href.includes('/refunds')
+                ? 'finance.manage'
+                : href.includes('/marketing') || href.includes('/email-templates')
+                  ? 'marketing.manage'
+                  : href.includes('/analytics')
+                    ? 'analytics.read'
+                    : href.includes('/users')
+                      ? 'users.read'
+                      : href.includes('/operations')
+                        ? 'operations.read'
+                        : 'portal.home';
+    return permission === 'portal.home'
+      || user?.staffViewOnly
+      || user?.staffPermissions?.includes(permission);
+  };
   if (!config || (!loading && !user)) return null;
 
   return (
     <>
       <Head><title>{title} - MIGISTUS Kingdom</title></Head>
-      <main className="min-h-screen bg-zinc-950 px-6 py-10 text-white">
+      <main className="min-h-full bg-zinc-950 px-6 py-10 text-white">
         <div className="mx-auto max-w-5xl">
           <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -221,7 +247,7 @@ export default function StaffPortalPage() {
           )}
 
           <div className="grid gap-4 md:grid-cols-2">
-            {config.links.map((link) => (
+            {config.links.filter((link) => canUseLink(link.href)).map((link) => (
               <Link
                 key={link.href}
                 href={link.href === '/moderation'

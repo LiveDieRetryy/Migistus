@@ -1,15 +1,13 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { randomUUID } from 'crypto';
 import { sql } from '@vercel/postgres';
-import { getSessionFromRequest } from '@/lib/session';
+import { requireAdmin } from '@/lib/session';
 import { getClientIp } from '@/lib/rateLimit';
 import { isMasterAdminEmail } from '@/lib/adminEmail';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  const session = await getSessionFromRequest(req);
-  if (!session || session.tier !== 'Admin') {
-    return res.status(401).json({ error: 'Admin authentication required' });
-  }
+  const session = await requireAdmin(req, res);
+  if (!session) return;
   if (!session.staffRole) {
     return res.status(403).json({ error: 'Staff role required' });
   }
