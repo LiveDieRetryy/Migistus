@@ -22,15 +22,30 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!Number.isInteger(orderId) || !['processing', 'shipped', 'delivered'].includes(status)) {
         return res.status(400).json({ error: 'Invalid fulfillment update' });
       }
+      const ownedOrder = (await db.getSupplierOrders(session.userId)).find((item: any) => Number(item.id) === orderId);
+      if (!ownedOrder) return res.status(404).json({ error: 'Supplier order not found' });
+      const transitions: Record<string, string[]> = {
+        pending: ['processing'],
+        processing: ['processing', 'shipped'],
+        shipped: ['shipped', 'delivered'],
+        delivered: ['delivered'],
+      };
+      if (!transitions[String(ownedOrder.status)]?.includes(status)) {
+        return res.status(409).json({ error: `This order cannot move from ${ownedOrder.status} to ${status}.` });
+      }
+      const effectiveTrackingNumber = trackingNumber || String(ownedOrder.tracking_number || '');
+      if (['shipped', 'delivered'].includes(status) && !effectiveTrackingNumber) {
+        return res.status(400).json({ error: 'A tracking number is required before marking an order shipped.' });
+      }
       const order = await db.updateSupplierOrder(session.userId, orderId, {
         status,
-        trackingNumber,
+        trackingNumber: effectiveTrackingNumber,
       });
       if (!order) return res.status(404).json({ error: 'Supplier order not found' });
       await db.recordOrderFulfillmentEvent({
         orderId,
         status,
-        trackingNumber,
+        trackingNumber: effectiveTrackingNumber,
         actorId: session.userId,
       });
       if (status === 'delivered') {
@@ -49,12 +64,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           userId: Number(order.user_id),
           type: 'order_update',
           title: `Order ${status}`,
-          message: trackingNumber
-            ? `Your order status is now ${status}. Tracking: ${trackingNumber}`
+          message: effectiveTrackingNumber
+            ? `Your order status is now ${status}. Tracking: ${effectiveTrackingNumber}`
             : `Your order status is now ${status}.`,
-          actionUrl: '/account/orders',
+          actionUrl: `/account/orders/${orderId}`,
           actionText: 'View order',
-          metadata: { orderId, status, trackingNumber },
+          metadata: { orderId, status, trackingNumber: effectiveTrackingNumber },
           priority: 'normal',
         });
       }

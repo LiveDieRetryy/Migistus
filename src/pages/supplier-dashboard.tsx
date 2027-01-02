@@ -41,6 +41,9 @@ export default function SupplierDashboard() {
   const [onboardingChecklist, setOnboardingChecklist] = useState<Array<{ id: string; label: string; complete: boolean }>>([]);
   const [documentRequests, setDocumentRequests] = useState<any[]>([]);
   const [scorecard, setScorecard] = useState<any>(null);
+  const [fulfillmentDrafts, setFulfillmentDrafts] = useState<Record<number, { status: string; trackingNumber: string }>>({});
+  const [updatingOrderId, setUpdatingOrderId] = useState<number | null>(null);
+  const [fulfillmentMessage, setFulfillmentMessage] = useState('');
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -181,6 +184,28 @@ export default function SupplierDashboard() {
 
   const handleProductCancel = () => {
     setShowProductEditor(false);
+  };
+
+  const updateFulfillment = async (order: any) => {
+    const draft = fulfillmentDrafts[order.id] || {
+      status: order.status,
+      trackingNumber: order.tracking_number || '',
+    };
+    setUpdatingOrderId(order.id);
+    setFulfillmentMessage('');
+    const response = await fetch('/api/supplier/orders', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: order.id, ...draft }),
+    });
+    const data = await response.json();
+    setUpdatingOrderId(null);
+    if (!response.ok) {
+      setFulfillmentMessage(data.error || 'Unable to update fulfillment.');
+      return;
+    }
+    setFulfillmentMessage(`${order.order_number} updated to ${data.order.status}.`);
+    await loadSupplierStats();
   };
 
   if (loading) {
@@ -521,53 +546,6 @@ export default function SupplierDashboard() {
                         {product.stage} · {product.status}
                       </div>
 
-                      <div className="mt-8 rounded-lg border border-yellow-500/20 bg-zinc-900/50 p-6">
-                        <h3 className="mb-4 text-xl font-bold text-white">Fulfillment Queue</h3>
-                        {orders.length === 0 ? (
-                          <p className="text-gray-400">No paid supplier orders yet.</p>
-                        ) : (
-                          <div className="space-y-3">
-                            {orders.slice(0, 10).map((order) => (
-                              <div key={order.id} className="flex items-center justify-between rounded-lg bg-zinc-800/50 p-4">
-                                <div>
-                                  <div className="font-semibold text-white">{order.order_number}</div>
-                                  <div className="text-sm text-zinc-400">
-                                    {order.items?.reduce((sum: number, item: any) => sum + Number(item.quantity || 0), 0)} units
-                                  </div>
-                                </div>
-                                <div className="text-right">
-                                  <div className="text-sm font-medium text-yellow-400">{order.payment_status}</div>
-                                  <div className="text-xs text-zinc-400">Charged ${Number(order.charged_amount || order.total_amount || 0).toFixed(2)}</div>
-                                  <div className="text-xs text-green-400">
-                                    Final ${Number(order.final_amount || order.total_amount || 0).toFixed(2)}
-                                  </div>
-                                  <div className="text-xs capitalize text-blue-300">{order.escrow_status || 'reserved'} funds</div>
-                                  <div className="text-xs text-zinc-500">{order.shipping_address?.city || ''} {order.shipping_address?.state || ''}</div>
-                                  <div className="text-xs text-zinc-500">{order.status}</div>
-                                  <button
-                                    type="button"
-                                    className="mt-2 rounded bg-yellow-500/20 px-3 py-1 text-xs text-yellow-300"
-                                    onClick={async () => {
-                                      const trackingNumber = window.prompt('Tracking number', order.tracking_number || '');
-                                      if (trackingNumber === null) return;
-                                      const status = window.prompt('Status: processing, shipped, or delivered', order.status);
-                                      if (!status || !['processing', 'shipped', 'delivered'].includes(status)) return;
-                                      const response = await fetch('/api/supplier/orders', {
-                                        method: 'PUT',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({ orderId: order.id, status, trackingNumber }),
-                                      });
-                                      if (response.ok) loadSupplierStats();
-                                    }}
-                                  >
-                                    Update fulfillment
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
                       {product.review_notes && (
                         <div className="mt-2 text-sm text-zinc-300">Admin feedback: {product.review_notes}</div>
                       )}
@@ -588,6 +566,53 @@ export default function SupplierDashboard() {
                       <div>${Number(product.metrics?.estimatedRevenue || 0).toLocaleString()} est. revenue</div>
                       <div className="font-semibold text-yellow-300">${Number(product.metrics?.currentUnitPrice || 0).toFixed(2)} current guild price</div>
                     </div>
+
+                    <section className="mt-8 rounded-lg border border-yellow-500/20 bg-zinc-900/50 p-6">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                        <div>
+                          <h3 className="text-xl font-bold text-white">Fulfillment Queue</h3>
+                          <p className="mt-1 text-sm text-zinc-400">Update each order in sequence: processing, shipped, then delivered.</p>
+                        </div>
+                        {fulfillmentMessage && <p role="status" className="text-sm text-yellow-300">{fulfillmentMessage}</p>}
+                      </div>
+                      {orders.length === 0 ? (
+                        <p className="mt-5 text-gray-400">No paid supplier orders yet.</p>
+                      ) : (
+                        <div className="mt-5 space-y-4">
+                          {orders.slice(0, 10).map((order) => {
+                            const draft = fulfillmentDrafts[order.id] || {
+                              status: order.status,
+                              trackingNumber: order.tracking_number || '',
+                            };
+                            const nextStatuses = order.status === 'pending'
+                              ? ['processing']
+                              : order.status === 'processing'
+                                ? ['processing', 'shipped']
+                                : order.status === 'shipped'
+                                  ? ['shipped', 'delivered']
+                                  : [order.status];
+                            return (
+                              <div key={order.id} className="grid gap-4 rounded-xl border border-zinc-700 bg-zinc-800/50 p-4 lg:grid-cols-[1fr_1.3fr]">
+                                <div>
+                                  <div className="font-mono font-semibold text-yellow-300">{order.order_number}</div>
+                                  <div className="mt-2 text-sm text-zinc-300">{order.items?.reduce((sum: number, item: any) => sum + Number(item.quantity || 0), 0)} units · {order.shipping_address?.city || 'Unknown city'}, {order.shipping_address?.state || ''}</div>
+                                  <div className="mt-2 text-xs text-zinc-400">Final ${Number(order.final_amount || order.total_amount || 0).toFixed(2)} · <span className="capitalize">{order.escrow_status || 'reserved'} funds</span></div>
+                                </div>
+                                <div className="grid gap-2 sm:grid-cols-[150px_1fr_auto]">
+                                  <select aria-label={`Status for ${order.order_number}`} value={draft.status} disabled={order.status === 'delivered'} onChange={(event) => setFulfillmentDrafts((current) => ({ ...current, [order.id]: { ...draft, status: event.target.value } }))} className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm capitalize">
+                                    {nextStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
+                                  </select>
+                                  <input aria-label={`Tracking number for ${order.order_number}`} value={draft.trackingNumber} disabled={order.status === 'delivered'} onChange={(event) => setFulfillmentDrafts((current) => ({ ...current, [order.id]: { ...draft, trackingNumber: event.target.value } }))} placeholder="Tracking number required for shipment" className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm" />
+                                  <button disabled={order.status === 'delivered' || updatingOrderId === order.id} onClick={() => updateFulfillment(order)} className="rounded-lg bg-yellow-500 px-4 py-2 text-sm font-bold text-black disabled:cursor-not-allowed disabled:opacity-40">
+                                    {updatingOrderId === order.id ? 'Saving...' : 'Update'}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
                   </div>
                   {product.colors?.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-2">
