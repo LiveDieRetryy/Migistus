@@ -7,10 +7,13 @@ export default function KingdomSupport() {
   const [selected, setSelected] = useState<any>(null);
   const [reply, setReply] = useState('');
   const [internal, setInternal] = useState(false);
+  const [staff, setStaff] = useState<any[]>([]);
 
   const load = async () => {
     const response = await fetch('/api/admin/support');
     if (response.ok) setTickets((await response.json()).tickets || []);
+    const assignees = await fetch('/api/admin/staff-assignees');
+    if (assignees.ok) setStaff((await assignees.json()).staff || []);
   };
   const openTicket = async (id: number) => {
     const response = await fetch(`/api/admin/support?id=${id}`);
@@ -65,6 +68,10 @@ export default function KingdomSupport() {
                   </div>
                   <div className="mt-2 font-semibold">{ticket.subject}</div>
                   <div className="mt-1 text-xs text-zinc-500">{ticket.requester_email} · {ticket.status}</div>
+                  <div className="mt-1 flex items-center gap-2 text-xs">
+                    <span className="text-zinc-500">{ticket.assigned_name ? `Assigned to ${ticket.assigned_name}` : 'Unassigned'}</span>
+                    {ticket.sla_breached && <span className="text-red-300">SLA breached</span>}
+                  </div>
                 </button>
               ))}
             </div>
@@ -88,6 +95,22 @@ export default function KingdomSupport() {
                     </select>
                     <select value={selected.status} onChange={(event) => update({ status: event.target.value })} className="rounded bg-zinc-800 px-3 py-2">
                       <option value="open">Open</option><option value="waiting-on-staff">Waiting on staff</option><option value="waiting-on-customer">Waiting on customer</option><option value="resolved">Resolved</option><option value="closed">Closed</option>
+                    </select>
+                    <select
+                      value={selected.assigned_to || ''}
+                      onChange={(event) => {
+                        const note = window.prompt('Handoff note for the next owner');
+                        update({
+                          assignedTo: event.target.value ? Number(event.target.value) : null,
+                          handoffNote: note || '',
+                        });
+                      }}
+                      className="rounded bg-zinc-800 px-3 py-2"
+                    >
+                      <option value="">Unassigned</option>
+                      {staff.map((member) => (
+                        <option key={member.id} value={member.id}>{member.username} · {member.role}</option>
+                      ))}
                     </select>
                   </div>
                 </div>

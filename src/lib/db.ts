@@ -1185,12 +1185,17 @@ export const db = {
     const result = await sql`
       INSERT INTO support_tickets (
         ticket_number, user_id, requester_name, requester_email, account_type,
-        category, subject, description, related_order_id, priority
+        category, subject, description, related_order_id, priority, sla_due_at
       ) VALUES (
         ${data.ticketNumber}, ${data.userId || null}, ${data.requesterName},
         ${data.requesterEmail}, ${data.accountType}, ${data.category},
         ${data.subject}, ${data.description}, ${data.relatedOrderId || null},
-        ${data.priority || 'normal'}
+        ${data.priority || 'normal'},
+        CURRENT_TIMESTAMP + CASE ${data.priority || 'normal'}
+          WHEN 'urgent' THEN INTERVAL '2 hours'
+          WHEN 'high' THEN INTERVAL '12 hours'
+          ELSE INTERVAL '24 hours'
+        END
       )
       RETURNING *
     `;
@@ -1237,7 +1242,12 @@ export const db = {
 
   async getAdminSupportQueue(filters?: { status?: string; assignedTo?: number }) {
     let query = `
-      SELECT t.*, u.username AS assigned_name
+      SELECT t.*, u.username AS assigned_name,
+        CASE
+          WHEN t.sla_due_at IS NOT NULL AND t.sla_due_at < CURRENT_TIMESTAMP
+            AND t.status NOT IN ('resolved', 'closed')
+          THEN true ELSE false
+        END AS sla_breached
       FROM support_tickets t
       LEFT JOIN users u ON u.id = t.assigned_to
       WHERE 1=1
@@ -1283,12 +1293,15 @@ export const db = {
     priority?: string;
     assignedTo?: number | null;
     actorId?: number;
+    handoffNote?: string;
   }) {
     const updates: string[] = [];
     const values: unknown[] = [];
     if (data.status) { updates.push(`status = $${updates.length + 1}`); values.push(data.status); }
     if (data.priority) { updates.push(`priority = $${updates.length + 1}`); values.push(data.priority); }
     if (data.assignedTo !== undefined) { updates.push(`assigned_to = $${updates.length + 1}`); values.push(data.assignedTo); }
+    if (data.assignedTo !== undefined) updates.push(`handed_off_at = CURRENT_TIMESTAMP`);
+    if (data.handoffNote !== undefined) { updates.push(`handoff_note = $${updates.length + 1}`); values.push(data.handoffNote); }
     if (data.status === 'resolved') updates.push(`resolved_at = CURRENT_TIMESTAMP`);
     if (data.status === 'closed') updates.push(`closed_at = CURRENT_TIMESTAMP`);
     updates.push(`updated_at = CURRENT_TIMESTAMP`);

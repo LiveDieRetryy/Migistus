@@ -55,6 +55,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       status: req.body.status,
       priority: req.body.priority,
       assignedTo: req.body.assignedTo === null ? null : Number(req.body.assignedTo || session.userId),
+      handoffNote: typeof req.body.handoffNote === 'string' ? req.body.handoffNote : undefined,
       actorId: session.userId,
     });
     if (!ticket) return res.status(404).json({ error: 'Ticket not found' });
@@ -63,7 +64,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       action: 'support_ticket_updated',
       targetType: 'support_ticket',
       targetId: ticketId,
-      details: { status: req.body.status, priority: req.body.priority },
+      details: {
+        status: req.body.status,
+        priority: req.body.priority,
+        assignedTo: req.body.assignedTo,
+        handoffNote: req.body.handoffNote,
+      },
       ipAddress: req.headers['x-forwarded-for']?.toString().split(',')[0],
     });
     return res.status(200).json({ ticket });

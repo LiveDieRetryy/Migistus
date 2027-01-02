@@ -21,6 +21,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       (SELECT COUNT(*)::int FROM supplier_profiles WHERE is_verified = true AND is_active = false) AS suspended_suppliers,
       (SELECT COUNT(*)::int FROM payouts WHERE status IN ('held', 'failed')) AS payout_exceptions
       ,(SELECT COUNT(*)::int FROM support_tickets WHERE status IN ('open', 'waiting-on-staff')) AS support_tickets
+      ,(SELECT COUNT(*)::int FROM support_tickets WHERE sla_due_at < CURRENT_TIMESTAMP AND status NOT IN ('resolved','closed')) AS sla_breaches
   `;
   const recent = await sql`
     (

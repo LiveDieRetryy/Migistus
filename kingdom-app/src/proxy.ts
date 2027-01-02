@@ -14,6 +14,24 @@ const STAFF_PATHS: Record<string, string[]> = {
   marketing: ['users', 'marketing', 'staff-chat', 'analytics', 'operations', 'email-templates'],
 };
 
+const PATH_PERMISSIONS: Record<string, string> = {
+  support: 'support.manage',
+  'staff-chat': 'staff.chat',
+  users: 'users.read',
+  moderation: 'moderation.manage',
+  operations: 'operations.read',
+  suppliers: 'suppliers.manage',
+  'supplier-products': 'products.manage',
+  products: 'products.manage',
+  lifecycle: 'products.manage',
+  'live-drops': 'products.manage',
+  payouts: 'finance.manage',
+  refunds: 'finance.manage',
+  analytics: 'analytics.read',
+  marketing: 'marketing.manage',
+  'email-templates': 'marketing.manage',
+};
+
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   if (pathname === '/admin-login'
@@ -40,6 +58,7 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(loginUrl);
     }
     const role = data.user.staffRole || 'super_admin';
+    const staffPermissions = new Set<string>(data.user.staffPermissions || []);
     if (data.user.passwordResetRequired && pathname !== '/admin-first-login') {
       return NextResponse.redirect(new URL('/admin-first-login', request.url));
     }
@@ -65,6 +84,13 @@ export async function proxy(request: NextRequest) {
       const suffix = pathname.slice(`/staff/${role.replace('_', '-')}/`.length);
       const allowed = STAFF_PATHS[role] || [];
       if (!allowed.some((page) => suffix === page || suffix.startsWith(`${page}/`))) {
+        return NextResponse.redirect(new URL(`/staff/${role.replace('_', '-')}`, request.url));
+      }
+      const firstSegment = suffix.split('/')[0];
+      const requiredPermission = PATH_PERMISSIONS[firstSegment];
+      if (requiredPermission
+        && !data.user.staffViewOnly
+        && !staffPermissions.has(requiredPermission)) {
         return NextResponse.redirect(new URL(`/staff/${role.replace('_', '-')}`, request.url));
       }
     }
