@@ -59,6 +59,7 @@ export default function KingdomStaffChat() {
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [moderationChannels, setModerationChannels] = useState<Channel[]>([]);
   const [moderationMode, setModerationMode] = useState(false);
+  const [typingUsers, setTypingUsers] = useState<string[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const activeChannel = [...channels, ...moderationChannels]
@@ -109,6 +110,25 @@ export default function KingdomStaffChat() {
     const interval = setInterval(() => void loadMessages(false), 3000);
     return () => clearInterval(interval);
   }, [activeChannelId, moderationMode, search]);
+
+  useEffect(() => {
+    if (!activeChannelId) return;
+    const loadPresence = async () => {
+      const response = await fetch(`/api/admin/staff-chat?action=presence&channelId=${activeChannelId}`);
+      if (!response.ok) return;
+      const data = await response.json();
+      setTypingUsers((data.presence || [])
+        .filter((item: any) =>
+          Number(item.user_id) !== Number(user?.id)
+          && item.typing_at
+          && Date.now() - new Date(item.typing_at).getTime() < 8000
+        )
+        .map((item: any) => item.username));
+    };
+    void loadPresence();
+    const timer = setInterval(loadPresence, 3000);
+    return () => clearInterval(timer);
+  }, [activeChannelId, user?.id]);
 
   useEffect(() => {
     const interval = setInterval(() => void loadChannels(), 12000);
@@ -314,7 +334,16 @@ export default function KingdomStaffChat() {
               <textarea
                 disabled={moderationMode}
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => {
+                  setDraft(event.target.value);
+                  if (activeChannelId && event.target.value) {
+                    void fetch('/api/admin/staff-chat', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ action: 'typing', channelId: activeChannelId }),
+                    });
+                  }
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && !event.shiftKey) {
                     event.preventDefault();
@@ -328,6 +357,11 @@ export default function KingdomStaffChat() {
               />
               <button disabled={sending || !activeChannelId || moderationMode} className="rounded-lg bg-yellow-500 px-5 py-3 text-sm font-bold text-black disabled:opacity-50">{sending ? 'Sending…' : 'Send'}</button>
             </form>
+            {typingUsers.length > 0 && (
+              <p className="mx-auto mt-2 max-w-5xl text-xs text-zinc-500">
+                {typingUsers.join(', ')} {typingUsers.length === 1 ? 'is' : 'are'} typing…
+              </p>
+            )}
           </div>
         </section>
       </main>

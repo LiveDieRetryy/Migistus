@@ -32,6 +32,30 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json({ staff: result.rows });
     }
 
+    if (action === 'unread-mentions') {
+      const result = await sql`
+        SELECT COUNT(*)::int AS count
+        FROM staff_chat_mentions
+        WHERE mentioned_user_id = ${session.userId}
+          AND read_at IS NULL
+      `;
+      return res.status(200).json({ mentions: result.rows[0].count });
+    }
+
+    if (action === 'presence') {
+      const channelId = String(req.query.channelId || '');
+      await ensureStaffChatMember(session, channelId);
+      const result = await sql`
+        SELECT p.user_id, u.username, p.typing_at, p.last_seen_at
+        FROM staff_chat_presence p
+        JOIN users u ON u.id = p.user_id
+        WHERE p.channel_id = ${channelId}::uuid
+          AND p.last_seen_at > CURRENT_TIMESTAMP - INTERVAL '2 minutes'
+        ORDER BY u.username
+      `;
+      return res.status(200).json({ presence: result.rows });
+    }
+
     if (action === 'moderation') {
       if (!isMasterAdminEmail(session.email)) {
         return res.status(403).json({ error: 'Master Admin access required' });
@@ -201,6 +225,29 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         SET last_read_at = CURRENT_TIMESTAMP
         WHERE channel_id = ${channelId}::uuid AND user_id = ${session.userId}
       `;
+      await sql`
+        UPDATE staff_chat_mentions
+        SET read_at = CURRENT_TIMESTAMP
+        WHERE mentioned_user_id = ${session.userId}
+          AND message_id IN (
+            SELECT id FROM staff_chat_messages WHERE channel_id = ${channelId}::uuid
+          )
+          AND read_at IS NULL
+      `;
+      return res.status(200).json({ success: true });
+    }
+
+    if (action === 'typing') {
+      const channelId = String(req.body.channelId || '');
+      await ensureStaffChatMember(session, channelId);
+      await sql`
+        INSERT INTO staff_chat_presence (user_id, channel_id, typing_at, last_seen_at)
+        VALUES (${session.userId}, ${channelId}::uuid, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        ON CONFLICT (user_id) DO UPDATE SET
+          channel_id = ${channelId}::uuid,
+          typing_at = CURRENT_TIMESTAMP,
+          last_seen_at = CURRENT_TIMESTAMP
+      `;
       return res.status(200).json({ success: true });
     }
 
@@ -271,6 +318,26 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       VALUES (${channelId}::uuid, ${session.userId}, ${content}, ${replyToId})
       RETURNING *
     `;
+    const mentions = Array.from(
+      new Set(String(content).match(/@([A-Za-z0-9_-]{3,40})/g)?.map((match) => match.slice(1)) || [])
+    );
+    if (mentions.length) {
+      const mentionedUsers = await sql.query(
+        `SELECT u.id
+         FROM users u
+         JOIN staff_chat_members m ON m.user_id = u.id
+         WHERE m.channel_id = $1
+           AND LOWER(u.username) = ANY($2::text[])`,
+        [channelId, mentions.map((name) => name.toLowerCase())]
+      );
+      for (const mentioned of mentionedUsers.rows) {
+        await sql`
+          INSERT INTO staff_chat_mentions (message_id, mentioned_user_id)
+          VALUES (${inserted.rows[0].id}, ${mentioned.id})
+          ON CONFLICT DO NOTHING
+        `;
+      }
+    }
     await sql`
       UPDATE staff_chat_members
       SET last_read_at = CURRENT_TIMESTAMP

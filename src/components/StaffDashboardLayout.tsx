@@ -100,6 +100,7 @@ export default function StaffDashboardLayout({ children }: { children: ReactNode
   const shell = ROLE_SHELL[role] || ROLE_SHELL.support;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [mentions, setMentions] = useState(0);
   const route = router.asPath.split('?')[0];
 
   useEffect(() => {
@@ -112,6 +113,10 @@ export default function StaffDashboardLayout({ children }: { children: ReactNode
         (total: number, channel: { unread_count?: number }) => total + Number(channel.unread_count || 0),
         0
       ));
+      const mentionResponse = await fetch('/api/admin/staff-chat?action=unread-mentions', { cache: 'no-store' });
+      if (mentionResponse.ok && active) {
+        setMentions(Number((await mentionResponse.json()).mentions || 0));
+      }
     };
     void loadUnread();
     const timer = setInterval(loadUnread, 10000);
@@ -151,7 +156,7 @@ export default function StaffDashboardLayout({ children }: { children: ReactNode
               <Link key={item.id} href={item.href} onClick={() => setMobileOpen(false)} className={`group flex items-center gap-3 rounded-xl px-3 py-3 transition ${active ? 'bg-white/10 text-white shadow-sm' : 'text-zinc-400 hover:bg-white/5 hover:text-white'}`}>
                 <span className="text-xl">{item.icon}</span>
                 <div className="min-w-0 flex-1"><p className="text-sm font-medium">{item.label}</p><p className="truncate text-[11px] text-zinc-500">{item.description}</p></div>
-                {item.id === 'staff-chat' && unread > 0 && <span className="rounded-full bg-yellow-500 px-2 py-0.5 text-[10px] font-bold text-black">{unread > 99 ? '99+' : unread}</span>}
+                {item.id === 'staff-chat' && (unread > 0 || mentions > 0) && <span className="rounded-full bg-yellow-500 px-2 py-0.5 text-[10px] font-bold text-black">{(mentions || unread) > 99 ? '99+' : (mentions || unread)}</span>}
               </Link>
             );
           })}
