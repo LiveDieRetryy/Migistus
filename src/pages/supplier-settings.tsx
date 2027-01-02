@@ -67,6 +67,10 @@ interface SupplierProfile {
   minimumOrderValue: number;
   paymentTerms: string;
   returnPolicy: string;
+  story: string;
+  teamStory: string;
+  sourcingStandards: string;
+  qualityProcess: string;
 }
 
 export default function SupplierSettings() {
@@ -128,6 +132,10 @@ export default function SupplierSettings() {
     minimumOrderValue: 0,
     paymentTerms: '',
     returnPolicy: '',
+    story: '',
+    teamStory: '',
+    sourcingStandards: '',
+    qualityProcess: '',
   });
   useEffect(() => {
     const validateSupplier = async () => {
@@ -328,7 +336,7 @@ export default function SupplierSettings() {
     { id: 'general', name: 'General Info', icon: '👤' },
     { id: 'business', name: 'Business Details', icon: '🏢' },
     { id: 'contact', name: 'Contact Info', icon: '📞' },
-    { id: 'banking', name: 'Banking', icon: '🏦' },
+    { id: 'banking', name: 'Payout Provider', icon: '🏦' },
     { id: 'shipping', name: 'Shipping', icon: '📦' },
     { id: 'social', name: 'Social Media', icon: '📱' },
     { id: 'preferences', name: 'Preferences', icon: '⚙️' },
@@ -365,9 +373,9 @@ export default function SupplierSettings() {
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="flex gap-8">
+          <div className="flex flex-col gap-8 lg:flex-row">
             {/* Sidebar Navigation */}
-            <div className="w-64 flex-shrink-0">
+            <div className="w-full flex-shrink-0 lg:w-64">
               <div className="bg-zinc-900/50 border border-yellow-500/20 rounded-lg p-4">
                 <nav className="space-y-2">
                   {tabs.map((tab) => (
@@ -461,7 +469,18 @@ export default function SupplierSettings() {
                         className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-4 py-2 text-white placeholder-gray-400 focus:border-yellow-500 focus:outline-none"
                         placeholder="Tell us about your business..."
                       />
-                    </div>                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {[
+                        ['story', 'Brand story', 'Share the origin, mission, and values behind your business.'],
+                        ['teamStory', 'Team', 'Introduce the people and expertise behind your products.'],
+                        ['sourcingStandards', 'Sourcing standards', 'Explain materials, ethics, and supplier standards.'],
+                        ['qualityProcess', 'Quality process', 'Describe testing, inspection, and fulfillment safeguards.'],
+                      ].map(([key, label, placeholder]) => (
+                        <label key={key} className="text-sm text-zinc-300">{label}<textarea value={(supplierProfile as any)[key] || ''} onChange={(e) => handleInputChange(key, e.target.value)} rows={4} placeholder={placeholder} className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-800 p-3 text-white" /></label>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div>
                         <label className="block text-sm font-medium text-gray-300 mb-2">
                           Company Logo
@@ -743,82 +762,11 @@ export default function SupplierSettings() {
                 {/* Banking Tab */}
                 {activeTab === 'banking' && (
                   <div className="space-y-6">
-                    <h2 className="text-xl font-bold text-white mb-6">Banking Information</h2>
-                    <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-4 mb-6">
-                      <div className="flex items-start gap-3">
-                        <span className="text-yellow-400 text-xl">🔒</span>
-                        <div>
-                          <h3 className="text-yellow-400 font-semibold">Secure Information</h3>
-                          <p className="text-gray-300 text-sm">Your banking information is encrypted and secure. This is required for payment processing.</p>
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div>
-                        <label className="block text-sm font-medium text-gray-300 mb-2">
-                          Account Holder Name *
-                        </label>
-                        <input
-                          type="text"
-                          value={supplierProfile.bankingInfo.accountHolderName}
-                          onChange={(e) => handleInputChange('accountHolderName', e.target.value, 'bankingInfo')}
-                          className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-4 py-2 text-white placeholder-gray-400 focus:border-yellow-500 focus:outline-none"
-                          placeholder="Account holder name"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-sm font-medium text-gray-300 mb-2">
-                          Bank Name *
-                        </label>
-                        <input
-                          type="text"
-                          value={supplierProfile.bankingInfo.bankName}
-                          onChange={(e) => handleInputChange('bankName', e.target.value, 'bankingInfo')}
-                          className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-4 py-2 text-white placeholder-gray-400 focus:border-yellow-500 focus:outline-none"
-                          placeholder="Bank name"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-sm font-medium text-gray-300 mb-2">
-                          Account Number *
-                        </label>
-                        <input
-                          type="text"
-                          value={supplierProfile.bankingInfo.accountNumber}
-                          onChange={(e) => handleInputChange('accountNumber', e.target.value, 'bankingInfo')}
-                          className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-4 py-2 text-white placeholder-gray-400 focus:border-yellow-500 focus:outline-none"
-                          placeholder="Account number"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-sm font-medium text-gray-300 mb-2">
-                          Routing Number *
-                        </label>
-                        <input
-                          type="text"
-                          value={supplierProfile.bankingInfo.routingNumber}
-                          onChange={(e) => handleInputChange('routingNumber', e.target.value, 'bankingInfo')}
-                          className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-4 py-2 text-white placeholder-gray-400 focus:border-yellow-500 focus:outline-none"
-                          placeholder="Routing number"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-sm font-medium text-gray-300 mb-2">
-                          SWIFT Code (International)
-                        </label>
-                        <input
-                          type="text"
-                          value={supplierProfile.bankingInfo.swiftCode}
-                          onChange={(e) => handleInputChange('swiftCode', e.target.value, 'bankingInfo')}
-                          className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-4 py-2 text-white placeholder-gray-400 focus:border-yellow-500 focus:outline-none"
-                          placeholder="SWIFT code"
-                        />
-                      </div>
+                    <h2 className="text-xl font-bold text-white">Payout setup</h2>
+                    <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-6">
+                      <h3 className="font-semibold text-yellow-300">Bank information is not stored in MIGISTUS profiles</h3>
+                      <p className="mt-2 text-sm text-zinc-300">Payout account and tax verification must be completed through the configured payment provider. This page only stores a status and provider reference.</p>
+                      <p className="mt-4 text-sm text-zinc-400">The payout provider connection is currently managed by MIGISTUS staff while external processor configuration is pending.</p>
                     </div>
                   </div>
                 )}

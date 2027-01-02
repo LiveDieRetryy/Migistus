@@ -2301,6 +2301,12 @@ export const db = {
     displayNameEffect: string;
     displayNameColor: string;
     displayNameColorSecondary: string;
+    interests: string[];
+    privacy: Record<string, unknown>;
+    featuredPostId: number | null;
+    featuredProductId: number | null;
+    featuredPartyId: number | null;
+    featuredReviewId: number | null;
   }>) {
     const updates: string[] = [];
     const values: any[] = [userId];
@@ -2357,6 +2363,30 @@ export const db = {
     if (data.displayNameColorSecondary !== undefined) {
       updates.push(`display_name_color_secondary = $${paramIndex++}`);
       values.push(data.displayNameColorSecondary);
+    }
+    if (data.interests !== undefined) {
+      updates.push(`interests = $${paramIndex++}::jsonb`);
+      values.push(JSON.stringify(data.interests));
+    }
+    if (data.privacy !== undefined) {
+      updates.push(`privacy = $${paramIndex++}::jsonb`);
+      values.push(JSON.stringify(data.privacy));
+    }
+    if (data.featuredPostId !== undefined) {
+      updates.push(`featured_post_id = $${paramIndex++}`);
+      values.push(data.featuredPostId);
+    }
+    if (data.featuredProductId !== undefined) {
+      updates.push(`featured_product_id = $${paramIndex++}`);
+      values.push(data.featuredProductId);
+    }
+    if (data.featuredPartyId !== undefined) {
+      updates.push(`featured_party_id = $${paramIndex++}`);
+      values.push(data.featuredPartyId);
+    }
+    if (data.featuredReviewId !== undefined) {
+      updates.push(`featured_review_id = $${paramIndex++}`);
+      values.push(data.featuredReviewId);
     }
 
     if (updates.length === 0) return null;
@@ -3387,6 +3417,9 @@ export const db = {
     productCategories?: string[];
     certifications?: string[];
     profileDetails: Record<string, unknown>;
+    publicProfile?: Record<string, unknown>;
+    restrictedMetadata?: Record<string, unknown>;
+    completeness?: number;
   }) {
     const result = await sql`
       UPDATE supplier_profiles
@@ -3407,6 +3440,9 @@ export const db = {
           certifications
         ),
         profile_details = ${JSON.stringify(data.profileDetails)},
+        public_profile = ${JSON.stringify(data.publicProfile || {})}::jsonb,
+        restricted_metadata = ${JSON.stringify(data.restrictedMetadata || {})}::jsonb,
+        profile_completeness = ${Math.max(0, Math.min(100, Number(data.completeness) || 0))},
         updated_at = CURRENT_TIMESTAMP
       WHERE user_id = ${userId}
       RETURNING *

@@ -4,6 +4,8 @@ import { getSessionFromRequest, requireAdmin, requireAuth } from '@/lib/session'
 import { sanitizeAdminUser, sanitizePublicUser } from '@/lib/userSanitizer';
 import { requireStaffApproval } from '@/lib/staffApprovals';
 import { getGuildProfile } from '@/lib/guild';
+import { normalizePrivacy, profileCompletion, recordProfileAnalytics, sanitizeUserProfile } from '@/lib/profiles';
+import { sql } from '@vercel/postgres';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const { id } = req.query;
@@ -20,6 +22,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       
       // Also fetch user profile to get effects and other profile data
       const profile = await db.getUserProfile(userId);
+      const session = await getSessionFromRequest(req);
+      const isOwner = session?.userId === userId;
       
       // Fetch live stats from database
       const [followers, following, pledges, votes, guild] = await Promise.all([
@@ -45,8 +49,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         displayNameEffect: profile?.display_name_effect || 'solid',
         displayNameColor: profile?.display_name_color || '#ffffff',
         displayNameColorSecondary: profile?.display_name_color_secondary || '#000000',
-        location: profile?.location,
+        location: profile?.location || { country: user.country },
         isInvisible: profile?.is_invisible,
+        interests: profile?.interests || [],
+        privacy: normalizePrivacy(profile?.privacy),
         guild,
         stats: {
           followers,
@@ -56,8 +62,25 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           dropsJoined: 0 // TODO: Implement drops tracking
         }
       });
-      
-      return res.status(200).json(userData);
+      const visible = sanitizeUserProfile({ ...userData, guild }, Boolean(session), isOwner);
+      if (!visible) return res.status(404).json({ error: 'Profile is private' });
+      if (isOwner || normalizePrivacy(profile?.privacy).activity !== 'private') {
+        const featured = await sql`
+          SELECT
+            (SELECT json_build_object('id', p.id, 'content', p.content, 'imageUrl', p.image_url, 'createdAt', p.created_at)
+             FROM posts p WHERE p.id = ${profile?.featured_post_id || null} AND p.visibility <> 'private') AS post,
+            (SELECT json_build_object('id', pr.id, 'name', pr.name, 'slug', pr.slug, 'image', pr.image, 'price', pr.price)
+             FROM products pr WHERE pr.id = ${profile?.featured_product_id || null}) AS product,
+            (SELECT json_build_object('id', gp.id, 'name', gp.name, 'icon', gp.icon, 'description', gp.description)
+             FROM guild_parties gp WHERE gp.id = ${profile?.featured_party_id || null} AND gp.archived_at IS NULL) AS party,
+            (SELECT json_build_object('id', r.id, 'title', r.title, 'rating', r.rating, 'content', r.content)
+             FROM product_reviews r WHERE r.id = ${profile?.featured_review_id || null} AND r.status = 'published') AS review
+        `;
+        visible.featured = featured.rows[0] || {};
+      }
+      visible.completeness = profileCompletion(profile || {}, 'user');
+      await recordProfileAnalytics('user', userId, 'views');
+      return res.status(200).json(visible);
     } catch (error) {
       console.error('Error in user GET:', error);
       return res.status(500).json({ error: "Failed to fetch user" });

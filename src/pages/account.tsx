@@ -33,6 +33,8 @@ export default function AccountPage() {
     { label: "My Votes", href: "/account/votes", icon: "🗳️" },
     { label: "Wallet", href: "/wallet", icon: "💰" },
     { label: "View Profile", href: getProfileSlug(), icon: "👤" },
+    { label: "Profile Studio", href: "/account/profile-studio", icon: "🎨" },
+    { label: "Profile Insights", href: "/profile-insights", icon: "📈" },
     { label: "Edit Player Card", href: "/account/edit-player-card", icon: "🎴" },
     { label: "Account Settings", href: "/account/settings", icon: "⚙️" },
   ];

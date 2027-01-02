@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
 import { getClientIp } from '@/lib/rateLimit';
+import { profileCompletion, publicSupplierDraft, restrictedSupplierMetadata } from '@/lib/profiles';
 
 const CURRENT_SUPPLIER_TERMS_VERSION = '2026-01-01';
 
@@ -33,6 +34,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       ),
       termsVersion: CURRENT_SUPPLIER_TERMS_VERSION,
       onboardingSeenAt: profile.profile_details?.onboardingSeenAt || null,
+      completeness: profileCompletion(profile, 'supplier'),
       checklist: [
         { id: 'email', label: 'Email verified', complete: Boolean((await db.getUserById(session.userId))?.email_verified) },
         { id: 'profile', label: 'Private supplier profile started', complete: Boolean(profile.profile_details && Object.keys(profile.profile_details).length > 0) },
@@ -45,31 +47,56 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (req.method === 'PUT') {
     const draft = req.body.profile;
-    if (!draft || typeof draft !== 'object' || !draft.name) {
+    const safeDraft = publicSupplierDraft(draft);
+    if (!safeDraft.name) {
       return res.status(400).json({ error: 'A complete supplier profile draft is required' });
     }
 
     const profile = await db.updateSupplierProfileDraft(session.userId, {
-      companyName: String(draft.name).trim().slice(0, 255),
-      description: typeof draft.description === 'string' ? draft.description.slice(0, 5000) : undefined,
-      website: typeof draft.website === 'string' ? draft.website.slice(0, 500) : undefined,
-      email: typeof draft.email === 'string' ? draft.email.slice(0, 255) : undefined,
-      phone: typeof draft.phone === 'string' ? draft.phone.slice(0, 50) : undefined,
-      address: draft.location ? [
-        draft.location.address,
-        draft.location.city,
-        draft.location.state,
-        draft.location.zipCode,
+      companyName: safeDraft.name,
+      description: safeDraft.description,
+      website: safeDraft.website,
+      email: safeDraft.email,
+      phone: safeDraft.phone,
+      address: safeDraft.location ? [
+        safeDraft.location.city,
+        safeDraft.location.state,
       ].filter(Boolean).join(', ') : undefined,
-      country: draft.location?.country,
-      productCategories: Array.isArray(draft.specialties) ? draft.specialties : undefined,
-      certifications: Array.isArray(draft.certifications) ? draft.certifications : undefined,
-      profileDetails: draft,
+      country: safeDraft.location.country,
+      productCategories: safeDraft.specialties,
+      certifications: safeDraft.certifications,
+      profileDetails: safeDraft,
+      publicProfile: {
+        story: safeDraft.story,
+        teamStory: safeDraft.teamStory,
+        sourcingStandards: safeDraft.sourcingStandards,
+        qualityProcess: safeDraft.qualityProcess,
+        specialties: safeDraft.specialties,
+        socialMedia: safeDraft.socialMedia,
+        shipping: safeDraft.shippingInfo,
+        capabilities: {
+          minimumOrderValue: safeDraft.minimumOrderValue,
+          paymentTerms: safeDraft.paymentTerms,
+          returnPolicy: safeDraft.returnPolicy,
+        },
+      },
+      restrictedMetadata: restrictedSupplierMetadata(draft),
+      completeness: profileCompletion({
+        ...safeDraft,
+        company_name: safeDraft.name,
+        product_categories: safeDraft.specialties,
+        public_profile: {
+          story: safeDraft.story,
+          shipping: safeDraft.shippingInfo,
+          capabilities: { returnPolicy: safeDraft.returnPolicy },
+        },
+      }, 'supplier'),
     });
 
     if (!profile) return res.status(404).json({ error: 'Supplier profile not found' });
     return res.status(200).json({
       profile,
+      completeness: profile.profile_completeness,
       approvalStatus: profile.is_active ? 'approved' : 'pending-review',
     });
   }

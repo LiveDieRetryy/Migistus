@@ -54,6 +54,7 @@ interface Activity {
 
 interface SupplierProfile {
   id: string;
+  profileId?: number;
   slug: string;
   name: string;
   companyName: string;
@@ -131,6 +132,13 @@ interface SupplierProfile {
   verified: boolean;
   memberSince: string;
   lastActive: string;
+  profileCompleteness?: number;
+  publicProfile?: any;
+  trust?: {
+    total_orders?: number;
+    delivered_orders?: number;
+    fulfillmentRate?: number;
+  };
 }
 
 export default function SupplierProfilePage() {
@@ -168,15 +176,16 @@ export default function SupplierProfilePage() {
         setSupplier(null);
         return;
       }
-      const { profile } = await response.json();
+      const { profile, trust } = await response.json();
       const productsResponse = await fetch('/api/products', { cache: 'no-store' });
       const productsPayload = productsResponse.ok ? await productsResponse.json() : { products: [] };
       const products = (productsPayload.products || []).filter((product: any) =>
         Number(product.supplierId || product.supplier_id) === Number(profile.user_id)
       );
-      const details = profile.profile_details || {};
+      const details = profile.public_profile || {};
       const mappedProfile: SupplierProfile = {
         id: String(profile.user_id),
+        profileId: Number(profile.id),
         slug: profile.slug || supplierSlug,
         name: profile.company_name,
         companyName: profile.company_name,
@@ -248,6 +257,9 @@ export default function SupplierProfilePage() {
         verified: Boolean(profile.is_verified),
         memberSince: new Date(profile.created_at).toLocaleDateString(),
         lastActive: 'Recently',
+        profileCompleteness: Number(profile.profile_completeness || 0),
+        publicProfile: details,
+        trust,
       };
       setSupplier(mappedProfile);
       return;
@@ -640,43 +652,26 @@ export default function SupplierProfilePage() {
   };
 
   const handleFollow = async () => {
-    if (!userProfile?.isLoggedIn) {
+    if (!user) {
       router.push(`/login?redirect=${encodeURIComponent(router.asPath)}`);
       return;
     }
 
     try {
-      const userId = userProfile.id;
-      const followedSuppliers = JSON.parse(localStorage.getItem(`followedSuppliers_${userId}`) || '[]');
-      
-      if (isFollowing) {
-        // Unfollow
-        const updated = followedSuppliers.filter((id: string) => id !== slug);
-        localStorage.setItem(`followedSuppliers_${userId}`, JSON.stringify(updated));
-        setIsFollowing(false);
-        if (supplier) {
-          setSupplier({
-            ...supplier,
-            stats: {
-              ...supplier.stats,
-              followers: supplier.stats.followers - 1
-            }
-          });
-        }
-      } else {
-        // Follow
-        followedSuppliers.push(slug);
-        localStorage.setItem(`followedSuppliers_${userId}`, JSON.stringify(followedSuppliers));
-        setIsFollowing(true);
-        if (supplier) {
-          setSupplier({
-            ...supplier,
-            stats: {
-              ...supplier.stats,
-              followers: supplier.stats.followers + 1
-            }
-          });
-        }
+      if (!supplier) return;
+      const response = await fetch('/api/followers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ followingId: Number(supplier.id), action: isFollowing ? 'unfollow' : 'follow' }),
+      });
+      if (!response.ok) return;
+      setIsFollowing(!isFollowing);
+      if (!isFollowing) {
+        await fetch('/api/profiles/analytics', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'supplier', profileId: Number(supplier.profileId), event: 'follows' }),
+        });
       }
     } catch (error) {
       console.error('Error updating follow status:', error);
@@ -684,6 +679,11 @@ export default function SupplierProfilePage() {
   };
 
   const handleShare = () => {
+    if (supplier) fetch('/api/profiles/analytics', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'supplier', profileId: Number(supplier.profileId), event: 'shares' }),
+    });
     if (navigator.share) {
       navigator.share({
         title: `${supplier?.name} - MIGISTUS Supplier`,
@@ -730,6 +730,10 @@ export default function SupplierProfilePage() {
       <Head>
         <title>{supplier.name} - Supplier Profile | MIGISTUS</title>
         <meta name="description" content={supplier.description} />
+        <meta property="og:title" content={`${supplier.companyName} — MIGISTUS Supplier`} />
+        <meta property="og:description" content={supplier.shortBio} />
+        <meta property="og:type" content="profile" />
+        <meta property="og:image" content={getSupplierAvatar(supplier.logo)} />
       </Head>
 
       <div className="min-h-screen bg-gradient-to-br from-zinc-950 via-zinc-900 to-black">
@@ -887,6 +891,12 @@ export default function SupplierProfilePage() {
                     </div>
                   </div>
                 </div>
+              </div>
+
+              <div className="mt-6 grid gap-3 rounded-2xl border border-yellow-500/20 bg-zinc-900/80 p-5 sm:grid-cols-3">
+                <div><p className="text-xs uppercase tracking-widest text-zinc-500">Fulfillment rate</p><p className="mt-1 text-2xl font-bold text-green-400">{Math.round(Number(supplier.trust?.fulfillmentRate ?? 1) * 100)}%</p></div>
+                <div><p className="text-xs uppercase tracking-widest text-zinc-500">Paid orders delivered</p><p className="mt-1 text-2xl font-bold text-white">{supplier.trust?.delivered_orders || 0}</p></div>
+                <div><p className="text-xs uppercase tracking-widest text-zinc-500">Profile readiness</p><p className="mt-1 text-2xl font-bold text-yellow-400">{supplier.profileCompleteness}%</p></div>
               </div>
 
               {/* Stats Row - Modern Cards with Hover Effects */}
@@ -1211,7 +1221,11 @@ export default function SupplierProfilePage() {
                 <div className="bg-zinc-800/30 rounded-lg p-6">
                   <h3 className="text-xl font-semibold text-white mb-4">About Us</h3>
                   <p className="text-zinc-300 leading-relaxed">{supplier.description}</p>
+                  {supplier.publicProfile?.story && <p className="mt-4 text-zinc-300 leading-relaxed">{supplier.publicProfile.story}</p>}
                 </div>
+                {supplier.publicProfile?.teamStory && <div className="bg-zinc-800/30 rounded-lg p-6"><h3 className="text-xl font-semibold text-white mb-4">Our Team</h3><p className="text-zinc-300">{supplier.publicProfile.teamStory}</p></div>}
+                {supplier.publicProfile?.sourcingStandards && <div className="bg-zinc-800/30 rounded-lg p-6"><h3 className="text-xl font-semibold text-white mb-4">Sourcing Standards</h3><p className="text-zinc-300">{supplier.publicProfile.sourcingStandards}</p></div>}
+                {supplier.publicProfile?.qualityProcess && <div className="bg-zinc-800/30 rounded-lg p-6"><h3 className="text-xl font-semibold text-white mb-4">Quality Assurance</h3><p className="text-zinc-300">{supplier.publicProfile.qualityProcess}</p></div>}
 
                 {/* Business Information */}
                 <div className="bg-zinc-800/30 rounded-lg p-6">
@@ -1242,6 +1256,14 @@ export default function SupplierProfilePage() {
               </div>
 
               <div className="space-y-6">
+                <div className="bg-zinc-800/30 rounded-lg p-6">
+                  <h3 className="text-xl font-semibold text-white mb-4">Fulfillment capabilities</h3>
+                  <dl className="space-y-3 text-sm">
+                    <div className="flex justify-between gap-4"><dt className="text-zinc-400">Processing time</dt><dd className="text-right">{supplier.publicProfile?.shipping?.averageProcessingTime || 'Contact supplier'}</dd></div>
+                    <div className="flex justify-between gap-4"><dt className="text-zinc-400">Shipping methods</dt><dd className="text-right">{supplier.publicProfile?.shipping?.shippingMethods?.join(', ') || 'Not listed'}</dd></div>
+                    <div className="flex justify-between gap-4"><dt className="text-zinc-400">Return policy</dt><dd className="max-w-[60%] text-right">{supplier.publicProfile?.capabilities?.returnPolicy || 'See order terms'}</dd></div>
+                  </dl>
+                </div>
                 {/* Specialties */}
                 <div className="bg-zinc-800/30 rounded-lg p-6">
                   <h3 className="text-xl font-semibold text-white mb-4">Specialties</h3>

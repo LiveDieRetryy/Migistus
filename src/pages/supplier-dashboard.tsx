@@ -487,6 +487,9 @@ export default function SupplierDashboard() {
               <Link href="/supplier-guide" className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-2 font-semibold text-yellow-300 hover:bg-yellow-500/20">
                 Supplier Launch Guide
               </Link>
+              <Link href="/profile-insights" className="rounded-lg border border-purple-500/30 bg-purple-500/10 px-4 py-2 font-semibold text-purple-300 hover:bg-purple-500/20">
+                Profile Insights
+              </Link>
               <Link href="/api/supplier/manifest" className="rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-2 font-semibold text-green-300 hover:bg-green-500/20">
                 Download Shipping Manifest
               </Link>
@@ -512,7 +515,7 @@ export default function SupplierDashboard() {
                 </Link>
               </button>
               <button className="p-4 bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-500 hover:to-purple-600 text-white rounded-lg transition-all transform hover:scale-105">
-                <Link href="/supplier-portal" className="block">
+                <Link href="/profile-insights" className="block">
                   <div className="text-2xl mb-2">📊</div>
                   <div className="font-medium">View Analytics</div>
                 </Link>

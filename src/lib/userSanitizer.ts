@@ -46,6 +46,8 @@ const publicFields = [
   'titles',
   'stats',
   'guild',
+  'interests',
+  'privacy',
 ];
 
 const adminFields = [

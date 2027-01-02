@@ -1,6 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
+import { normalizeInterests, normalizePrivacy, profileCompletion } from '@/lib/profiles';
+import { sql } from '@vercel/postgres';
 
 // Extend global type to include Socket.IO
 declare global {
@@ -50,7 +52,7 @@ export default async function handler(
     try {
       console.log('📝 PUT /api/users/profile - Request body:', JSON.stringify(req.body, null, 2));
 
-      const { bio, badges, titles, links, isInvisible, avatarEffect, profileEffect, displayNameFont, displayNameEffect, displayNameColor, displayNameColorSecondary } = req.body;
+      const { bio, badges, titles, links, isInvisible, avatarEffect, profileEffect, displayNameFont, displayNameEffect, displayNameColor, displayNameColorSecondary, interests, privacy, featured } = req.body;
 
       // First check if profile exists, create if it doesn't
       let existingProfile = await db.getUserProfile(userId);
@@ -61,6 +63,42 @@ export default async function handler(
       }
 
       console.log('📊 Updating profile with:', { bio, avatarEffect, profileEffect, displayNameFont, displayNameEffect, displayNameColor, displayNameColorSecondary });
+      const featuredIds = {
+        post: Number(featured?.postId) || null,
+        product: Number(featured?.productId) || null,
+        party: Number(featured?.partyId) || null,
+        review: Number(featured?.reviewId) || null,
+      };
+      if (featuredIds.post) {
+        const owned = await sql`SELECT id FROM posts WHERE id = ${featuredIds.post} AND user_id = ${userId}`;
+        if (!owned.rows[0]) return res.status(403).json({ error: 'Featured post must belong to you' });
+      }
+      if (featuredIds.review) {
+        const owned = await sql`SELECT id FROM product_reviews WHERE id = ${featuredIds.review} AND user_id = ${userId}`;
+        if (!owned.rows[0]) return res.status(403).json({ error: 'Featured review must belong to you' });
+      }
+      if (featuredIds.party) {
+        const member = await sql`SELECT id FROM guild_party_members WHERE party_id = ${featuredIds.party} AND user_id = ${userId} AND status = 'active'`;
+        if (!member.rows[0]) return res.status(403).json({ error: 'Featured party must be one you joined' });
+      }
+      if (featuredIds.product) {
+        const related = await sql`
+          SELECT 1
+          FROM products p
+          WHERE p.id = ${featuredIds.product}
+            AND (
+              EXISTS (SELECT 1 FROM wishlist w WHERE w.product_id = p.id AND w.user_id = ${userId})
+              OR EXISTS (
+                SELECT 1 FROM order_items oi
+                JOIN orders o ON o.id = oi.order_id
+                WHERE oi.product_id = p.id AND o.user_id = ${userId}
+              )
+              OR EXISTS (SELECT 1 FROM pledges pl WHERE pl.product_id = p.id AND pl.user_id = ${userId})
+            )
+          LIMIT 1
+        `;
+        if (!related.rows[0]) return res.status(403).json({ error: 'Featured product must be purchased, pledged, or wishlisted' });
+      }
 
       const profile = await db.updateUserProfile(userId, {
         bio,
@@ -73,7 +111,13 @@ export default async function handler(
         displayNameFont,
         displayNameEffect,
         displayNameColor,
-        displayNameColorSecondary
+        displayNameColorSecondary,
+        interests: interests === undefined ? undefined : normalizeInterests(interests),
+        privacy: privacy === undefined ? undefined : normalizePrivacy(privacy),
+        featuredPostId: featured?.postId === undefined ? undefined : featuredIds.post,
+        featuredProductId: featured?.productId === undefined ? undefined : featuredIds.product,
+        featuredPartyId: featured?.partyId === undefined ? undefined : featuredIds.party,
+        featuredReviewId: featured?.reviewId === undefined ? undefined : featuredIds.review,
       });
 
       console.log('✅ Profile updated successfully:', profile ? 'Success' : 'No profile returned');
@@ -107,7 +151,11 @@ export default async function handler(
         });
       }
 
-      return res.status(200).json({ success: true, profile });
+      return res.status(200).json({
+        success: true,
+        profile,
+        completeness: profileCompletion(profile, 'user'),
+      });
     } catch (error) {
       console.error('❌ Error updating profile:', error);
       console.error('❌ Error stack:', error instanceof Error ? error.stack : 'No stack trace');

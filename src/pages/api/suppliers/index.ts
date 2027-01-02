@@ -8,7 +8,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const result = await sql`
         SELECT
           sp.id, sp.user_id, sp.company_name, sp.slug, sp.logo, sp.banner,
-          sp.description, sp.website, sp.email, sp.phone, sp.address, sp.country,
+          sp.description, sp.website, sp.country,
           sp.certifications, sp.product_categories, sp.social_links, sp.rating,
           sp.total_reviews, sp.total_products, sp.is_verified, sp.is_active,
           sp.created_at, sp.updated_at,
@@ -26,9 +26,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         companyName: supplier.company_name,
         username: supplier.username,
         slug: supplier.slug,
-        email: supplier.email,
-        phone: supplier.phone,
-        address: supplier.address,
         country: supplier.country,
         avatar: supplier.logo,
         banner: supplier.banner,

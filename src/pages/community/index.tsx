@@ -88,6 +88,7 @@ export default function GuildHallPage() {
                   <Link href="/community/mentors" className="rounded-lg border border-yellow-500/30 bg-zinc-900 px-5 py-3 font-bold">Find a Guide</Link>
                   <Link href="/community/governance" className="rounded-lg border border-yellow-500/30 bg-zinc-900 px-5 py-3 font-bold">Guild Proposals</Link>
                   <Link href="/community/members-list" className="rounded-lg border border-zinc-700 bg-zinc-900 px-5 py-3 font-bold">Member Directory</Link>
+                  <Link href="/community/discover" className="rounded-lg border border-zinc-700 bg-zinc-900 px-5 py-3 font-bold">Discover Profiles</Link>
                 </nav>
               </div>
               <div className="w-full rounded-2xl border border-yellow-500/25 bg-black/40 p-6 lg:w-80">

@@ -43,6 +43,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                 displayNameColorSecondary: profile.display_name_color_secondary || '#000000',
                 location: profile.location,
                 isInvisible: profile.is_invisible,
+                interests: profile.interests || [],
+                privacy: profile.privacy,
               };
               return isAdmin ? sanitizeAdminUser(merged) : sanitizePublicUser(merged);
             }
@@ -55,6 +57,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
               displayNameEffect: 'solid',
               displayNameColor: '#ffffff',
               displayNameColorSecondary: '#000000',
+              interests: [],
             };
             return isAdmin ? sanitizeAdminUser(fallback) : sanitizePublicUser(fallback);
           } catch (error) {

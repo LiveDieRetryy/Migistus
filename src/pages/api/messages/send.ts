@@ -69,6 +69,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         if (!recipient) {
           return res.status(404).json({ error: 'Recipient not found' });
         }
+        const recipientProfile = await db.getUserProfile(Number(recipientId));
+        const recipientPrivacy = recipientProfile?.privacy || {};
+        const senderFollowsRecipient = await checkIfFollowing(userId, Number(recipientId));
+        const messagePermission = recipientPrivacy.messages || 'members';
+        if (
+          messagePermission === 'none'
+          || (messagePermission === 'following' && !senderFollowsRecipient)
+        ) {
+          return res.status(403).json({ error: 'This member is not accepting new messages.' });
+        }
         
         const isMIGISTUSStaff = session.tier === 'Admin';
         const isApprovedSupplier = recipient.tier === 'Supplier'
@@ -127,6 +137,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (conversation.rows.length === 0) {
       return res.status(403).json({ error: 'Access denied - not part of conversation' });
+    }
+    const recipientIdForConversation = Number(
+      Number(conversation.rows[0].user1_id) === userId
+        ? conversation.rows[0].user2_id
+        : conversation.rows[0].user1_id
+    );
+    const recipientProfile = await db.getUserProfile(recipientIdForConversation);
+    const messagePermission = recipientProfile?.privacy?.messages || 'members';
+    const followsRecipient = await checkIfFollowing(userId, recipientIdForConversation);
+    if (
+      messagePermission === 'none'
+      || (messagePermission === 'following' && !followsRecipient)
+    ) {
+      return res.status(403).json({ error: 'This member is not accepting new messages.' });
     }
     if (
       conversation.rows[0].status === 'pending'

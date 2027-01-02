@@ -36,7 +36,26 @@ interface UserProfile {
     rank: { name: string; level: number };
     achievements: Array<{ key: string; name: string; icon: string }>;
   } | null;
+  featured?: {
+    post?: any;
+    product?: any;
+    party?: any;
+    review?: any;
+  };
+  completeness?: number;
   links: { name: string; url: string }[];
+  interests: string[];
+  privacy?: {
+    profile: 'public' | 'members' | 'private';
+    location: 'full' | 'country' | 'hidden';
+    onlineStatus: boolean;
+    activity: 'public' | 'members' | 'private';
+    parties: 'public' | 'members' | 'private';
+    events: 'public' | 'members' | 'private';
+    achievements: 'public' | 'members' | 'private';
+    search: boolean;
+    messages: 'anyone' | 'members' | 'following' | 'none';
+  };
   avatarEffect?: AvatarEffectType;
   profileEffect?: ProfileEffectType;
   displayNameFont?: DisplayNameFont;
@@ -428,7 +447,10 @@ export default function UserProfilePage() {
                 titles: user.titles || [],
                 badges: user.badges || [],
                 links: user.links || [],
+                interests: user.interests || [],
                 guild: null,
+                featured: null as any,
+                completeness: 0,
                 avatarEffect: user.avatarEffect,
                 profileEffect: user.profileEffect,
                 displayNameFont: user.displayNameFont,
@@ -447,6 +469,8 @@ export default function UserProfilePage() {
               if (detailedResponse.ok) {
                 const detailedUser = await detailedResponse.json();
                 foundProfile.guild = detailedUser.guild || null;
+                foundProfile.featured = detailedUser.featured || {};
+                foundProfile.completeness = detailedUser.completeness || 0;
               }
             }
           }
@@ -918,6 +942,10 @@ export default function UserProfilePage() {
       <Head>
         <title>{profile.username} - MIGISTUS Profile</title>
         <meta name="description" content={`View ${profile.username}'s profile on MIGISTUS`} />
+        <meta property="og:title" content={`${profile.username} — MIGISTUS Guild Profile`} />
+        <meta property="og:description" content={profile.bio || `${profile.username} on MIGISTUS`} />
+        <meta property="og:type" content="profile" />
+        {profile.avatar && <meta property="og:image" content={profile.avatar} />}
       </Head>
       <MainNavbar />
 
@@ -1390,6 +1418,12 @@ export default function UserProfilePage() {
                         ))}
                       </div>
                     )}
+                    {profile.completeness !== undefined && (
+                      <div className="mb-4 rounded-lg border border-zinc-700 bg-zinc-900/60 p-3">
+                        <div className="flex justify-between text-xs text-zinc-400"><span>Profile completion</span><span>{profile.completeness}%</span></div>
+                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-800"><div className="h-full bg-yellow-500" style={{ width: `${profile.completeness}%` }} /></div>
+                      </div>
+                    )}
                     
                     {/* Member Since */}
                     <div className="flex items-center gap-2 text-gray-300 mb-4 bg-zinc-800/50 w-full lg:w-fit mx-auto lg:mx-0 px-3 sm:px-4 py-2 rounded-lg border border-zinc-700">
@@ -1559,6 +1593,22 @@ export default function UserProfilePage() {
                         placeholder="Tell the community about yourself..."
                         className="w-full px-5 py-4 bg-zinc-800 border-2 border-zinc-600 focus:border-yellow-400 rounded-xl text-white resize-none h-28 focus:outline-none placeholder-gray-500 transition-all"
                       />
+                      <div className="rounded-lg border border-zinc-700 bg-zinc-900/60 p-4">
+                        <p className="text-sm font-semibold text-zinc-300">Profile interests and privacy</p>
+                        <p className="mt-1 text-xs text-zinc-500">Configure discovery interests, featured items, and who can view each profile section in Profile Studio.</p>
+                        <Link href="/account/profile-studio" className="mt-3 inline-block rounded-lg bg-yellow-500 px-4 py-2 text-sm font-bold text-black">Open Profile Studio</Link>
+                      </div>
+                      {profile.featured && (profile.featured.post || profile.featured.product || profile.featured.party || profile.featured.review) && (
+                        <section className="mb-6 rounded-2xl border border-yellow-500/20 bg-yellow-500/5 p-5">
+                          <h2 className="text-sm font-bold uppercase tracking-widest text-yellow-400">Featured by {profile.username}</h2>
+                          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                            {profile.featured.post && <Link href={`/community/social?post=${profile.featured.post.id}`} className="rounded-lg bg-zinc-900 p-4"><p className="text-xs text-zinc-500">Featured post</p><p className="mt-2 line-clamp-3 text-sm">{profile.featured.post.content}</p></Link>}
+                            {profile.featured.product && <Link href={`/products/${profile.featured.product.slug || profile.featured.product.id}`} className="rounded-lg bg-zinc-900 p-4"><p className="text-xs text-zinc-500">Featured product</p><p className="mt-2 font-semibold">{profile.featured.product.name}</p></Link>}
+                            {profile.featured.party && <Link href={`/community/parties/${profile.featured.party.id}`} className="rounded-lg bg-zinc-900 p-4"><p className="text-xs text-zinc-500">Featured party</p><p className="mt-2 font-semibold">{profile.featured.party.icon} {profile.featured.party.name}</p></Link>}
+                            {profile.featured.review && <div className="rounded-lg bg-zinc-900 p-4"><p className="text-xs text-zinc-500">Featured review · {profile.featured.review.rating}/5</p><p className="mt-2 font-semibold">{profile.featured.review.title}</p><p className="mt-1 line-clamp-3 text-sm text-zinc-400">{profile.featured.review.content}</p></div>}
+                          </div>
+                        </section>
+                      )}
                     </div>
                   ) : (
                     <div className="bg-gradient-to-br from-zinc-800/70 to-zinc-900/70 rounded-xl p-5 border border-zinc-700">
