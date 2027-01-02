@@ -69,6 +69,7 @@ export default function KingdomSystemStatus() {
     tasks: [],
     permissions: {} as PermissionMatrix['permissions'],
   });
+  const [backgroundJobs, setBackgroundJobs] = useState<any>({ runs: [], latest: [] });
   const [editingRole, setEditingRole] = useState<RoleKey | null>(null);
   const [permissionSearch, setPermissionSearch] = useState('');
   const [roleDraft, setRoleDraft] = useState<Record<string, boolean>>({});
@@ -90,6 +91,7 @@ export default function KingdomSystemStatus() {
         '/api/admin/approvals',
         '/api/admin/readiness',
         '/api/admin/staff-role-permissions',
+        '/api/admin/background-jobs',
       ];
       const results = await Promise.all(endpoints.map((endpoint) => fetch(endpoint)));
       const bodies = await Promise.all(results.map((result) => result.json()));
@@ -103,6 +105,7 @@ export default function KingdomSystemStatus() {
       setApprovals(bodies[3].approvals || []);
       setReadiness(bodies[4]);
       setRolePermissions(bodies[5]);
+      setBackgroundJobs(bodies[6] || { runs: [], latest: [] });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Failed to load command center');
     } finally {
@@ -404,6 +407,26 @@ export default function KingdomSystemStatus() {
               <button onClick={async () => { await fetch('/api/admin/system-status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'retry-failed-emails' }) }); await load(); }} className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-5 text-left"><p className="font-semibold text-yellow-200">Retry failed emails</p><p className="mt-1 text-xs text-zinc-400">Move failed queue items back to pending.</p></button>
               <button onClick={async () => { const response = await fetch('/api/admin/reconcile', { method: 'POST' }); const data = await response.json(); alert(response.ok ? `Checked ${data.checked} orders; ${data.mismatches.length} mismatches.` : data.error || 'Reconciliation failed'); }} className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-5 text-left"><p className="font-semibold text-blue-200">Run Stripe reconciliation</p><p className="mt-1 text-xs text-zinc-400">Compare recent mixed-checkout records.</p></button>
               <div className="rounded-xl border border-zinc-800 bg-black/20 p-5"><p className="font-semibold">Cron</p><p className="mt-1 text-xs text-zinc-400">{readiness?.checks?.cronConfigured ? 'Configured' : 'Not configured'}</p></div>
+            </div>
+            <div className="mt-6">
+              <h3 className="font-semibold">Recent runs</h3>
+              <div className="mt-3 overflow-x-auto rounded-xl border border-zinc-800">
+                <table className="w-full min-w-[800px] text-left text-sm">
+                  <thead className="bg-black/20 text-zinc-400"><tr><th className="p-3">Job</th><th className="p-3">Status</th><th className="p-3">Processed</th><th className="p-3">Duration</th><th className="p-3">Started</th><th className="p-3">Error</th></tr></thead>
+                  <tbody>
+                    {backgroundJobs.runs.slice(0, 50).map((run: any) => (
+                      <tr key={run.id} className="border-t border-zinc-800">
+                        <td className="p-3">{run.job_name}</td>
+                        <td className={`p-3 ${run.status === 'failed' ? 'text-red-300' : 'text-green-300'}`}>{run.status}</td>
+                        <td className="p-3">{run.processed_count || 0}</td>
+                        <td className="p-3">{run.duration_ms || 0}ms</td>
+                        <td className="p-3">{new Date(run.started_at).toLocaleString()}</td>
+                        <td className="max-w-xs truncate p-3 text-red-300">{run.error_message || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </section>
         )}

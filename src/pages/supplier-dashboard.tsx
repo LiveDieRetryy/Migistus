@@ -40,6 +40,7 @@ export default function SupplierDashboard() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [onboardingChecklist, setOnboardingChecklist] = useState<Array<{ id: string; label: string; complete: boolean }>>([]);
   const [documentRequests, setDocumentRequests] = useState<any[]>([]);
+  const [scorecard, setScorecard] = useState<any>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -123,6 +124,10 @@ export default function SupplierDashboard() {
       if (documentResponse.ok) {
         const documentData = await documentResponse.json();
         setDocumentRequests(documentData.requests || []);
+      }
+      const scorecardResponse = await fetch('/api/supplier/scorecard', { credentials: 'include' });
+      if (scorecardResponse.ok) {
+        setScorecard((await scorecardResponse.json()).scorecard || null);
       }
     } catch (error) {
       console.error('Failed to load supplier stats:', error);
@@ -247,6 +252,14 @@ export default function SupplierDashboard() {
           </div>
 
           {/* Stats Grid */}
+          {scorecard && (
+            <div className="mb-6 grid gap-4 rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-5 md:grid-cols-4">
+              <div><p className="text-sm text-zinc-400">Supplier Score</p><p className="text-3xl font-bold text-yellow-400">{scorecard.score}/100 <span className="text-base">({scorecard.grade})</span></p></div>
+              <div><p className="text-sm text-zinc-400">Fulfillment Rate</p><p className="text-2xl font-bold text-white">{Math.round(Number(scorecard.fulfillmentRate || 0) * 100)}%</p></div>
+              <div><p className="text-sm text-zinc-400">Paid Revenue</p><p className="text-2xl font-bold text-green-400">${Number(scorecard.paid_revenue || 0).toFixed(2)}</p></div>
+              <div><p className="text-sm text-zinc-400">Attention Items</p><p className="text-2xl font-bold text-orange-300">{Number(scorecard.document_alerts || 0) + Number(scorecard.pending_refunds || 0)}</p></div>
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
             <div className="bg-zinc-900/50 border border-green-500/20 rounded-lg p-6">
               <div className="flex items-center gap-3">

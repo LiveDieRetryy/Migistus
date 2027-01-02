@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { safeSecretEqual } from '@/lib/security';
+import { recordBackgroundJob } from '@/lib/backgroundJobs';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!safeSecretEqual(req.headers.authorization, `Bearer ${process.env.CRON_SECRET || ''}`)) {
@@ -17,6 +18,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   }
 
+  const outcome = await recordBackgroundJob('supplier-payouts', async () => {
   const candidates = await db.releaseEligibleSupplierPayouts();
   const results = [];
   for (const payout of candidates) {
@@ -56,5 +58,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       results.push({ id: payout.id, status: 'failed' });
     }
   }
-  return res.status(200).json({ processed: results.length, results });
+  return { processed: results.length, metadata: { results } };
+  });
+  return res.status(200).json({ processed: outcome.processed || 0, results: outcome.metadata?.results || [] });
 }

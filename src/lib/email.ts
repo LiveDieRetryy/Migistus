@@ -171,6 +171,16 @@ const luxuryEmailWrapper = (content: string, title: string) => `
 `;
 
 export const emailTemplates = {
+  checkoutRecovery: (username: string, orderNumber: string, total: number) => ({
+    subject: `Complete your MIGISTUS checkout — ${orderNumber}`,
+    text: `Hi ${username},\n\nYour MIGISTUS checkout is still waiting for payment. The current order total is $${total.toFixed(2)}.\n\nReturn to MIGISTUS and open your cart/account to continue: ${assertSafePublicUrl('/cart')}\n\nIf you no longer want the order, no action is needed and the reservation will expire.`,
+    html: luxuryEmailWrapper(`
+      <h2 style="color:#FFD700;font-family:'Cinzel',serif">Your checkout is waiting</h2>
+      <p style="color:#d4d4d8;line-height:1.8">Hi ${escapeHtml(username)}, your MIGISTUS checkout <strong>${escapeHtml(orderNumber)}</strong> is still pending. The current total is <strong>$${total.toFixed(2)}</strong>.</p>
+      <p><a href="${assertSafePublicUrl('/cart')}" style="display:inline-block;padding:14px 22px;background:#FFD700;color:#000;border-radius:8px;text-decoration:none;font-weight:700">Return to Checkout</a></p>
+      <p style="color:#a1a1aa;font-size:13px">If you no longer want the order, no action is needed and the inventory reservation will expire.</p>
+    `, 'Complete Your MIGISTUS Checkout'),
+  }),
   staffInvitation: (username: string, email: string, temporaryPassword: string, loginUrl: string) => ({
     subject: 'Your MIGISTUS Kingdom Staff Invitation',
     text: `Welcome ${username}.\n\nYou have been invited to MIGISTUS Kingdom staff access.\n\nSign in: ${loginUrl}\nEmail: ${email}\nTemporary password: ${temporaryPassword}\n\nThis temporary password expires in 24 hours and must be changed after first sign-in. MFA is required. Do not forward this email.`,
