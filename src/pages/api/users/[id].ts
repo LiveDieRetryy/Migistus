@@ -53,6 +53,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         isInvisible: profile?.is_invisible,
         interests: profile?.interests || [],
         privacy: normalizePrivacy(profile?.privacy),
+        sectionOrder: profile?.section_order || undefined,
+        hiddenSections: profile?.hidden_sections || undefined,
         guild,
         stats: {
           followers,

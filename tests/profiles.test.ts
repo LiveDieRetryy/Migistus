@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   normalizeInterests,
   normalizePrivacy,
+  normalizeProfileSections,
   profileCompletion,
   publicSupplierDraft,
   publicSupplierProfile,
@@ -64,4 +65,14 @@ test('profile completion rewards public profile readiness', () => {
     interests: ['Games'],
     links: [],
   }, 'user'), 43);
+});
+
+test('profile section ordering is allowlisted, complete, and deduplicated', () => {
+  assert.deepEqual(
+    normalizeProfileSections(['gallery', 'activity', 'unknown', 'gallery'], ['events', 'events', 'pronouns']),
+    {
+      sectionOrder: ['gallery', 'activity', 'overview', 'reviews', 'collections', 'achievements', 'parties', 'events', 'about'],
+      hiddenSections: ['events'],
+    }
+  );
 });

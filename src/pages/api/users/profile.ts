@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
-import { normalizeInterests, normalizePrivacy, profileCompletion } from '@/lib/profiles';
+import { normalizeInterests, normalizePrivacy, normalizeProfileSections, profileCompletion } from '@/lib/profiles';
 import { sql } from '@vercel/postgres';
 
 // Extend global type to include Socket.IO
@@ -53,6 +53,9 @@ export default async function handler(
       console.log('📝 PUT /api/users/profile - Request body:', JSON.stringify(req.body, null, 2));
 
       const { bio, badges, titles, links, isInvisible, avatarEffect, profileEffect, displayNameFont, displayNameEffect, displayNameColor, displayNameColorSecondary, interests, privacy, featured } = req.body;
+      const sections = req.body.sectionOrder !== undefined || req.body.hiddenSections !== undefined
+        ? normalizeProfileSections(req.body.sectionOrder, req.body.hiddenSections)
+        : null;
 
       // First check if profile exists, create if it doesn't
       let existingProfile = await db.getUserProfile(userId);
@@ -118,6 +121,8 @@ export default async function handler(
         featuredProductId: featured?.productId === undefined ? undefined : featuredIds.product,
         featuredPartyId: featured?.partyId === undefined ? undefined : featuredIds.party,
         featuredReviewId: featured?.reviewId === undefined ? undefined : featuredIds.review,
+        sectionOrder: sections?.sectionOrder,
+        hiddenSections: sections?.hiddenSections,
       });
 
       console.log('✅ Profile updated successfully:', profile ? 'Success' : 'No profile returned');

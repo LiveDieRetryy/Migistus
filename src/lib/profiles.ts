@@ -24,6 +24,37 @@ export const defaultProfilePrivacy: ProfilePrivacy = {
   messages: 'members',
 };
 
+export const profileSections = [
+  'overview',
+  'activity',
+  'reviews',
+  'collections',
+  'achievements',
+  'parties',
+  'events',
+  'gallery',
+  'about',
+] as const;
+
+export function normalizeProfileSections(order: unknown, hidden: unknown) {
+  const normalizedOrder = Array.isArray(order)
+    ? Array.from(new Set(order.filter((section): section is string =>
+        typeof section === 'string' && profileSections.includes(section as typeof profileSections[number])
+      )))
+    : [];
+  for (const section of profileSections) {
+    if (!normalizedOrder.includes(section)) normalizedOrder.push(section);
+  }
+  return {
+    sectionOrder: normalizedOrder,
+    hiddenSections: Array.isArray(hidden)
+      ? Array.from(new Set(hidden.filter((section): section is string =>
+          typeof section === 'string' && profileSections.includes(section as typeof profileSections[number])
+        )))
+      : [],
+  };
+}
+
 const textArray = (value: unknown, maxItems = 12, maxLength = 80) =>
   Array.isArray(value)
     ? Array.from(new Set(value.filter((item) => item !== null && item !== undefined).map((item) => String(item).trim().slice(0, maxLength)).filter(Boolean))).slice(0, maxItems)

@@ -153,7 +153,7 @@ export default function SupplierProfilePage() {
   const { slug } = router.query;
   const [supplier, setSupplier] = useState<SupplierProfile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'activity' | 'about'>('overview');  const [isFollowing, setIsFollowing] = useState(false);
+  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'activity' | 'about' | 'gallery' | 'qa' | 'trust'>('overview');  const [isFollowing, setIsFollowing] = useState(false);
   const [showFollowersModal, setShowFollowersModal] = useState(false);
   const [userProfile, setUserProfile] = useState<any>(null);
   const [isOwnProfile, setIsOwnProfile] = useState(false);
@@ -730,6 +730,9 @@ export default function SupplierProfilePage() {
     { id: 'overview', name: 'Overview', icon: '📊' },
     { id: 'products', name: 'Products', icon: '📦' },
     { id: 'activity', name: 'Activity', icon: '🔔' },
+    { id: 'trust', name: 'Trust', icon: '🛡️' },
+    { id: 'gallery', name: 'Gallery', icon: '🖼️' },
+    { id: 'qa', name: 'Q&A', icon: '💬' },
     { id: 'about', name: 'About', icon: 'ℹ️' },
   ];
 
@@ -987,8 +990,19 @@ export default function SupplierProfilePage() {
         {/* Tab Content */}
         <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 py-4 sm:py-6 lg:py-8">
           <div className="mb-4 flex justify-end gap-2">{supplier.profileId && <button onClick={() => fetch('/api/profiles/trust', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operation: 'favorite', favoriteType: 'supplier', favoriteId: supplier.profileId }) })} className="rounded-lg bg-zinc-800 px-4 py-2 text-sm font-semibold hover:bg-zinc-700">Save Supplier</button>}{supplier.profileId && <ProfileShareButton profileType="supplier" profileId={supplier.profileId} title={supplier.companyName} description={supplier.shortBio} />}{!isOwnProfile && supplier.profileId && <ReportProfileButton targetType="supplier" targetId={supplier.profileId} label="Report supplier" />}</div>
-          {supplier.profileId && <div className="mb-8"><ProfileGallery ownerType="supplier" ownerId={supplier.profileId} editable={isOwnProfile} /></div>}
-          {supplier.profileId && <div className="mb-8"><SupplierQuestions supplierId={supplier.profileId} isOwner={isOwnProfile} /></div>}
+          {supplier.profileId && activeTab === 'gallery' && <div className="mb-8"><ProfileGallery ownerType="supplier" ownerId={supplier.profileId} editable={isOwnProfile} /></div>}
+          {supplier.profileId && activeTab === 'qa' && <div className="mb-8"><SupplierQuestions supplierId={supplier.profileId} isOwner={isOwnProfile} /></div>}
+          {activeTab === 'trust' && (
+            <section className="mb-8 rounded-2xl border border-yellow-500/20 bg-zinc-900/70 p-6">
+              <h2 className="text-2xl font-bold">Supplier trust overview</h2>
+              <div className="mt-5 grid gap-4 sm:grid-cols-3">
+                <div className="rounded-lg bg-zinc-950/50 p-4"><p className="text-xs text-zinc-500">Verification</p><p className="mt-1 font-bold text-green-400">{supplier.verified ? 'MIGISTUS verified' : 'Not verified'}</p></div>
+                <div className="rounded-lg bg-zinc-950/50 p-4"><p className="text-xs text-zinc-500">Fulfillment rate</p><p className="mt-1 font-bold text-white">{Math.round(Number(supplier.trust?.fulfillmentRate ?? 1) * 100)}%</p></div>
+                <div className="rounded-lg bg-zinc-950/50 p-4"><p className="text-xs text-zinc-500">Profile readiness</p><p className="mt-1 font-bold text-yellow-400">{supplier.profileCompleteness || 0}%</p></div>
+              </div>
+              <div className="mt-5 flex flex-wrap gap-2">{supplier.businessInfo.certifications.map((cert, index) => <span key={index} className="rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1 text-sm text-green-300">{cert}</span>)}</div>
+            </section>
+          )}
           {/* Overview Tab */}
           {activeTab === 'overview' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">

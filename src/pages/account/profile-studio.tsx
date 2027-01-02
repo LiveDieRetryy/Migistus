@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import ProfileGallery from '@/components/profile/ProfileGallery';
 
 const visibility = ['public', 'members', 'private'];
+const profileSections = ['overview', 'activity', 'reviews', 'collections', 'achievements', 'parties', 'events', 'gallery', 'about'];
 
 export default function ProfileStudioPage() {
   const { user, isAuthenticated } = useAuth();
@@ -53,6 +54,8 @@ export default function ProfileStudioPage() {
           partyId: profile.featured_party_id,
           reviewId: profile.featured_review_id,
         },
+        sectionOrder: profile.sectionOrder || profile.section_order || profileSections,
+        hiddenSections: profile.hiddenSections || profile.hidden_sections || [],
       }),
     });
     const data = await response.json();
@@ -87,6 +90,15 @@ export default function ProfileStudioPage() {
               <p className="mt-2 text-sm text-zinc-400">Members and parties can be recommended based on these interests. Do not include sensitive personal information.</p>
               <div className="mt-4 flex gap-2"><input value={interestInput} onChange={(e) => setInterestInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addInterest(); } }} placeholder="e.g. board games, collectibles, coffee gear" className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-800 p-3" /><button onClick={addInterest} type="button" className="rounded-lg bg-zinc-800 px-4 font-bold">Add</button></div>
               <div className="mt-4 flex flex-wrap gap-2">{(profile.interests || []).map((interest: string) => <button key={interest} onClick={() => setProfile({ ...profile, interests: profile.interests.filter((item: string) => item !== interest) })} className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-sm text-yellow-200">{interest} ×</button>)}</div>
+            </section>
+            <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
+              <h2 className="text-xl font-bold">Profile sections and visitor preview</h2>
+              <p className="mt-2 text-sm text-zinc-400">Choose section order and temporarily hide sections. Hidden sections remain manageable by you but are omitted for visitors.</p>
+              <div className="mt-5 space-y-2">{(profile.sectionOrder || profile.section_order || profileSections).map((section: string, index: number) => {
+                const hidden = (profile.hiddenSections || profile.hidden_sections || []).includes(section);
+                return <div key={section} className="flex items-center gap-3 rounded-lg bg-zinc-950/40 p-3"><button aria-label={`Move ${section} up`} disabled={index === 0} onClick={() => { const next = [...(profile.sectionOrder || profile.section_order || profileSections)]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; setProfile({ ...profile, sectionOrder: next, section_order: next }); }} className="rounded bg-zinc-800 px-2 py-1 disabled:opacity-30">↑</button><button aria-label={`Move ${section} down`} disabled={index === profileSections.length - 1} onClick={() => { const current = [...(profile.sectionOrder || profile.section_order || profileSections)]; [current[index], current[index + 1]] = [current[index + 1], current[index]]; setProfile({ ...profile, sectionOrder: current, section_order: current }); }} className="rounded bg-zinc-800 px-2 py-1 disabled:opacity-30">↓</button><span className="flex-1 capitalize">{section}</span><label className="flex items-center gap-2 text-sm text-zinc-400"><input type="checkbox" checked={hidden} onChange={(event) => { const current = profile.hiddenSections || profile.hidden_sections || []; const next = event.target.checked ? [...current, section] : current.filter((item: string) => item !== section); setProfile({ ...profile, hiddenSections: next, hidden_sections: next }); }} /> Hide from visitors</label></div>;
+              })}</div>
+              <Link href={`/account/profile/${slug}?preview=visitor`} className="mt-5 block rounded-lg bg-zinc-800 px-4 py-3 text-center font-semibold">Open profile as visitor</Link>
             </section>
             <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
               <h2 className="text-xl font-bold">Privacy controls</h2>

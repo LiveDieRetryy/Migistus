@@ -37,7 +37,7 @@ interface UserProfile {
   guild?: {
     points: number;
     rank: { name: string; level: number };
-    achievements: Array<{ key: string; name: string; icon: string }>;
+    achievements: Array<{ key: string; name: string; icon: string; earned_at?: string }>;
   } | null;
   featured?: {
     post?: any;
@@ -46,6 +46,8 @@ interface UserProfile {
     review?: any;
   };
   completeness?: number;
+  sectionOrder?: string[];
+  hiddenSections?: string[];
   links: { name: string; url: string }[];
   interests: string[];
   privacy?: {
@@ -74,6 +76,14 @@ interface UserProfile {
   };
 }
 
+function ProfileSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return <section className="rounded-2xl border border-yellow-500/20 bg-zinc-900/70 p-5 sm:p-6"><h2 className="mb-5 text-2xl font-bold">{title}</h2>{children}</section>;
+}
+
+function EmptySection({ text }: { text: string }) {
+  return <p className="col-span-full rounded-xl border border-dashed border-zinc-700 p-8 text-center text-zinc-500">{text}</p>;
+}
+
 // Live Profile Status Component
 function LiveProfileStatus({ userId, isOwnProfile }: { userId: number; isOwnProfile: boolean }) {
   const { isUserOnline } = useOnlineUsers();
@@ -90,7 +100,9 @@ function LiveProfileStatus({ userId, isOwnProfile }: { userId: number; isOwnProf
       if (localInvisible !== null) {
         setIsInvisible(localInvisible === 'true');
       }
+
     }
+
   }, [userId, isOwnProfile]);
 
   // Close dropdown when clicking outside
@@ -212,6 +224,7 @@ function LiveProfileStatus({ userId, isOwnProfile }: { userId: number; isOwnProf
 export default function UserProfilePage() {
   const router = useRouter();
   const { slug } = router.query;
+  const visitorPreview = router.query.preview === 'visitor';
   const { user: currentUser, isAuthenticated } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -237,7 +250,8 @@ export default function UserProfilePage() {
     isOpen: false,
     type: 'followers'
   });  const [posts, setPosts] = useState<SocialPost[]>([]);
-  const [activeTab, setActiveTab] = useState<'overview' | 'posts' | 'activity' | 'wishlist'>('posts');
+  const [activeTab, setActiveTab] = useState<string>('overview');
+  const [comprehensive, setComprehensive] = useState<any>(null);
   const [mounted, setMounted] = useState(false);
   const [wishlist, setWishlist] = useState<any[]>([]);
   const [wishlistLoading, setWishlistLoading] = useState(false);
@@ -454,6 +468,8 @@ export default function UserProfilePage() {
                 guild: null,
                 featured: null as any,
                 completeness: 0,
+                sectionOrder: user.sectionOrder || ['overview', 'activity', 'reviews', 'collections', 'achievements', 'parties', 'events', 'gallery', 'about'],
+                hiddenSections: user.hiddenSections || [],
                 avatarEffect: user.avatarEffect,
                 profileEffect: user.profileEffect,
                 displayNameFont: user.displayNameFont,
@@ -474,6 +490,13 @@ export default function UserProfilePage() {
                 foundProfile.guild = detailedUser.guild || null;
                 foundProfile.featured = detailedUser.featured || {};
                 foundProfile.completeness = detailedUser.completeness || 0;
+                const comprehensiveResponse = await fetch(`/api/users/${user.id}/comprehensive`, { credentials: 'include' });
+                if (comprehensiveResponse.ok) {
+                  const comprehensiveData = await comprehensiveResponse.json();
+                  setComprehensive(comprehensiveData);
+                  foundProfile.sectionOrder = comprehensiveData.profile?.sectionOrder || foundProfile.sectionOrder;
+                  foundProfile.hiddenSections = comprehensiveData.profile?.hiddenSections || foundProfile.hiddenSections;
+                }
               }
             }
           }
@@ -1637,56 +1660,29 @@ export default function UserProfilePage() {
             <div className="lg:col-span-2 space-y-8">
               
               {/* Profile Navigation Tabs */}
-              <div className="bg-gradient-to-r from-zinc-900/95 to-zinc-800/95 backdrop-blur-xl border-2 border-yellow-500/30 rounded-2xl p-1.5 sm:p-2.5 shadow-xl">                <div className="grid grid-cols-2 sm:flex gap-1 sm:gap-1.5">
-                  <button
-                    onClick={() => setActiveTab('posts')}
-                    className={`flex-1 px-2 sm:px-6 py-2.5 sm:py-4 rounded-xl font-bold transition-all duration-300 flex items-center justify-center gap-1 sm:gap-2 text-xs sm:text-base ${
-                      activeTab === 'posts'
-                        ? 'bg-gradient-to-r from-yellow-400 to-yellow-500 text-black shadow-lg shadow-yellow-500/30 scale-105'
-                        : 'text-gray-400 hover:text-yellow-400 hover:bg-zinc-800/70'
-                    }`}
-                  >
-                    <MessageCircle className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
-                    <span className="hidden xs:inline">Posts</span> ({posts.length})
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('overview')}
-                    className={`flex-1 px-2 sm:px-6 py-2.5 sm:py-4 rounded-xl font-bold transition-all duration-300 flex items-center justify-center gap-1 sm:gap-2 text-xs sm:text-base ${
-                      activeTab === 'overview'
-                        ? 'bg-gradient-to-r from-yellow-400 to-yellow-500 text-black shadow-lg shadow-yellow-500/30 scale-105'
-                        : 'text-gray-400 hover:text-yellow-400 hover:bg-zinc-800/70'
-                    }`}
-                  >
-                    <Target className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
-                    <span className="hidden xs:inline">Overview</span>
-                  </button>
-                  {isOwnProfile && (
-                    <button
-                      onClick={() => setActiveTab('wishlist')}
-                      className={`flex-1 px-2 sm:px-6 py-2.5 sm:py-4 rounded-xl font-bold transition-all duration-300 flex items-center justify-center gap-1 sm:gap-2 text-xs sm:text-base ${
-                        activeTab === 'wishlist'
-                          ? 'bg-gradient-to-r from-pink-400 to-purple-500 text-white shadow-lg shadow-pink-500/30 scale-105'
-                          : 'text-gray-400 hover:text-pink-400 hover:bg-zinc-800/70'
-                      }`}
-                    >
-                      <Heart className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
-                      <span className="hidden xs:inline">Wishlist</span> ({wishlist.length})
-                    </button>
-                  )}
-                  <button
-                    onClick={() => setActiveTab('activity')}
-                    className={`flex-1 px-2 sm:px-6 py-2.5 sm:py-4 rounded-xl font-bold transition-all duration-300 flex items-center justify-center gap-1 sm:gap-2 text-xs sm:text-base ${
-                      activeTab === 'activity'
-                        ? 'bg-gradient-to-r from-yellow-400 to-yellow-500 text-black shadow-lg shadow-yellow-500/30 scale-105'
-                        : 'text-gray-400 hover:text-yellow-400 hover:bg-zinc-800/70'
-                    }`}
-                  >
-                    <Activity className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
-                    <span className="hidden xs:inline">Activity</span>
-                  </button>
+              <div className="bg-gradient-to-r from-zinc-900/95 to-zinc-800/95 backdrop-blur-xl border-2 border-yellow-500/30 rounded-2xl p-2 shadow-xl">
+                <div className="flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label="Profile sections">
+                  {(profile.sectionOrder || ['overview', 'activity', 'reviews', 'collections', 'achievements', 'parties', 'events', 'gallery', 'about'])
+                    .filter((section) => !(profile.hiddenSections || []).includes(section) || (isOwnProfile && !visitorPreview))
+                    .map((section) => (
+                      <button
+                        key={section}
+                        role="tab"
+                        aria-selected={activeTab === section}
+                        onClick={() => setActiveTab(section)}
+                        className={`whitespace-nowrap rounded-xl px-4 py-3 text-sm font-bold capitalize transition ${
+                          activeTab === section
+                            ? 'bg-yellow-400 text-black'
+                            : 'text-zinc-400 hover:bg-zinc-800 hover:text-yellow-300'
+                        }`}
+                      >
+                        {section}
+                      </button>
+                    ))}
                 </div>
-              </div>              {/* Tab Content */}
-              {activeTab === 'posts' && (
+              </div>
+              {/* Activity includes the existing post feed. */}
+              {activeTab === 'activity' && (
                 <div className="space-y-6">
                   {/* Create Post (only for own profile) */}
                   {isOwnProfile && (
@@ -2032,6 +2028,47 @@ export default function UserProfilePage() {
                     )}
                   </div>
                 </div>
+              )}
+              {activeTab === 'reviews' && (
+                <ProfileSection title="Verified Reviews">
+                  <div className="space-y-4">{(comprehensive?.sections?.reviews || []).map((review: any) => (
+                    <Link key={review.id} href={`/products/${review.product_slug || review.product_id}`} className="block rounded-xl border border-zinc-800 bg-zinc-900 p-5">
+                      <div className="flex items-center justify-between gap-4"><p className="font-bold">{review.product_name}</p><span className="text-yellow-400">{'★'.repeat(review.rating)}</span></div>
+                      <h3 className="mt-3 font-semibold">{review.title}</h3>
+                      <p className="mt-2 text-sm text-zinc-400">{review.content}</p>
+                    </Link>
+                  ))}{!comprehensive?.sections?.reviews?.length && <EmptySection text="No public verified reviews yet." />}</div>
+                </ProfileSection>
+              )}
+              {activeTab === 'collections' && (
+                <ProfileSection title="Collections">
+                  <div className="grid gap-4 sm:grid-cols-2">{(comprehensive?.sections?.collections || []).map((collection: any) => (
+                    <article key={collection.id} className="rounded-xl border border-zinc-800 bg-zinc-900 p-5"><h3 className="font-bold">{collection.title}</h3><p className="mt-2 text-sm text-zinc-400">{collection.description}</p><div className="mt-4 flex flex-wrap gap-2">{(collection.items || []).slice(0, 6).map((item: any, index: number) => item.productId ? <Link key={index} href={`/products/${item.productSlug || item.productId}`} className="rounded-lg bg-zinc-800 px-3 py-2 text-xs">{item.productName}</Link> : item.galleryUrl ? <a key={index} href={item.galleryUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-zinc-800 px-3 py-2 text-xs">{item.galleryCaption || 'Gallery item'}</a> : null)}</div></article>
+                  ))}{!comprehensive?.sections?.collections?.length && <EmptySection text="No public collections yet." />}</div>
+                </ProfileSection>
+              )}
+              {activeTab === 'achievements' && (
+                <ProfileSection title="Achievements and Rank">
+                  <div className="grid gap-3 sm:grid-cols-2">{(profile.guild?.achievements || []).map((achievement) => (
+                    <article key={achievement.key} className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-5"><span className="text-3xl">{achievement.icon}</span><h3 className="mt-3 font-bold">{achievement.name}</h3>{achievement.earned_at && <p className="mt-1 text-xs text-zinc-500">Earned {new Date(achievement.earned_at).toLocaleDateString()}</p>}</article>
+                  ))}{!(profile.guild?.achievements || []).length && <EmptySection text="No guild achievements unlocked yet." />}</div>
+                </ProfileSection>
+              )}
+              {activeTab === 'parties' && (
+                <ProfileSection title="Guild Parties"><div className="grid gap-3 sm:grid-cols-2">{(comprehensive?.sections?.parties || []).map((party: any) => <Link key={party.id} href={`/community/parties/${party.id}`} className="rounded-xl border border-zinc-800 bg-zinc-900 p-5"><span className="text-2xl">{party.icon}</span><h3 className="mt-2 font-bold">{party.name}</h3><p className="mt-1 text-xs capitalize text-zinc-500">{party.role} · {party.category}</p></Link>)}{!comprehensive?.sections?.parties?.length && <EmptySection text="No visible party memberships." />}</div></ProfileSection>
+              )}
+              {activeTab === 'events' && (
+                <ProfileSection title="Guild Events"><div className="space-y-3">{(comprehensive?.sections?.events || []).map((event: any) => <Link key={event.id} href={`/community/events?event=${event.id}`} className="flex items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-900 p-4"><div><h3 className="font-bold">{event.title}</h3><p className="mt-1 text-sm text-zinc-500">{event.event_type} · {new Date(event.starts_at).toLocaleDateString()}</p></div><span className="text-xs capitalize text-yellow-400">{event.status}</span></Link>)}{!comprehensive?.sections?.events?.length && <EmptySection text="No visible event activity." />}</div></ProfileSection>
+              )}
+              {activeTab === 'gallery' && <ProfileGallery ownerType="user" ownerId={profile.id} editable={isOwnProfile && !visitorPreview} />}
+              {activeTab === 'about' && (
+                <ProfileSection title="About">
+                  <div className="space-y-5">
+                    <p className="whitespace-pre-wrap text-zinc-300">{profile.bio || 'This member has not written a bio yet.'}</p>
+                    {!!profile.interests?.length && <div><h3 className="font-bold">Interests</h3><div className="mt-3 flex flex-wrap gap-2">{profile.interests.map((interest) => <span key={interest} className="rounded-full border border-yellow-500/20 bg-yellow-500/5 px-3 py-1 text-sm text-yellow-200">{interest}</span>)}</div></div>}
+                    {!!profile.links?.length && <div><h3 className="font-bold">Links</h3><div className="mt-3 grid gap-2">{profile.links.map((link, index) => <a key={index} href={link.url} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-zinc-900 p-3 text-sm text-blue-300">{link.name}</a>)}</div></div>}
+                  </div>
+                </ProfileSection>
               )}
             </div>
 

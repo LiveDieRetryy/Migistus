@@ -2307,6 +2307,8 @@ export const db = {
     featuredProductId: number | null;
     featuredPartyId: number | null;
     featuredReviewId: number | null;
+    sectionOrder: string[];
+    hiddenSections: string[];
   }>) {
     const updates: string[] = [];
     const values: any[] = [userId];
@@ -2387,6 +2389,14 @@ export const db = {
     if (data.featuredReviewId !== undefined) {
       updates.push(`featured_review_id = $${paramIndex++}`);
       values.push(data.featuredReviewId);
+    }
+    if (data.sectionOrder !== undefined) {
+      updates.push(`section_order = $${paramIndex++}::jsonb`);
+      values.push(JSON.stringify(data.sectionOrder));
+    }
+    if (data.hiddenSections !== undefined) {
+      updates.push(`hidden_sections = $${paramIndex++}::jsonb`);
+      values.push(JSON.stringify(data.hiddenSections));
     }
 
     if (updates.length === 0) return null;
