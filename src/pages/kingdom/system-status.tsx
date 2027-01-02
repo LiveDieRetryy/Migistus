@@ -70,6 +70,8 @@ export default function KingdomSystemStatus() {
     permissions: {} as PermissionMatrix['permissions'],
   });
   const [backgroundJobs, setBackgroundJobs] = useState<any>({ runs: [], latest: [] });
+  const [operationalControls, setOperationalControls] = useState<any>({ policies: [], checks: [], alerts: [] });
+  const [staffPerformance, setStaffPerformance] = useState<any[]>([]);
   const [editingRole, setEditingRole] = useState<RoleKey | null>(null);
   const [permissionSearch, setPermissionSearch] = useState('');
   const [roleDraft, setRoleDraft] = useState<Record<string, boolean>>({});
@@ -92,6 +94,8 @@ export default function KingdomSystemStatus() {
         '/api/admin/readiness',
         '/api/admin/staff-role-permissions',
         '/api/admin/background-jobs',
+        '/api/admin/operational-controls',
+        '/api/admin/staff-performance?days=30',
       ];
       const results = await Promise.all(endpoints.map((endpoint) => fetch(endpoint)));
       const bodies = await Promise.all(results.map((result) => result.json()));
@@ -106,6 +110,8 @@ export default function KingdomSystemStatus() {
       setReadiness(bodies[4]);
       setRolePermissions(bodies[5]);
       setBackgroundJobs(bodies[6] || { runs: [], latest: [] });
+      setOperationalControls(bodies[7] || { policies: [], checks: [], alerts: [] });
+      setStaffPerformance(bodies[8]?.staff || []);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Failed to load command center');
     } finally {
@@ -218,6 +224,39 @@ export default function KingdomSystemStatus() {
                 })}
               </div>
             </section>
+            <section className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5">
+              <h2 className="text-lg font-semibold">Backup & restore verification</h2>
+              <p className="mt-1 text-xs text-zinc-500">Record provider-side backup creation and restore drills. This does not claim a backup unless the Master Admin verifies it.</p>
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                {[
+                  ['database_backup', 'Database backup available'],
+                  ['restore_drill', 'Restore drill completed'],
+                ].map(([type, label]) => {
+                  const check = operationalControls.checks.find((item: any) => item.check_type === type);
+                  return (
+                    <div key={type} className="rounded-lg border border-zinc-800 bg-black/20 p-4">
+                      <p className="font-medium">{label}</p>
+                      <p className="mt-1 text-xs text-zinc-500">{check ? `Last checked ${new Date(check.checked_at).toLocaleString()} · ${check.status}` : 'Not verified'}</p>
+                      <button
+                        onClick={async () => {
+                          const details = window.prompt('Verification notes or restore reference');
+                          if (!details) return;
+                          await fetch('/api/admin/operational-controls', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ action: 'record-check', checkType: type, label, status: 'ok', details: { note: details } }),
+                          });
+                          await load();
+                        }}
+                        className="mt-3 rounded bg-yellow-500 px-3 py-2 text-xs font-semibold text-black"
+                      >
+                        Record Verification
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           </div>
         )}
 
@@ -301,6 +340,24 @@ export default function KingdomSystemStatus() {
                 })}
               </div>
             </section>
+            <section className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 xl:col-span-2">
+              <h2 className="text-lg font-semibold">Staff performance · last 30 days</h2>
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[800px] text-left text-sm">
+                  <thead className="text-zinc-500"><tr><th className="p-2">Staff</th><th className="p-2">Role</th><th className="p-2">Tickets</th><th className="p-2">Resolved</th><th className="p-2">First response</th><th className="p-2">Replies</th><th className="p-2">Approvals</th><th className="p-2">Actions</th></tr></thead>
+                  <tbody>
+                    {staffPerformance.map((row) => (
+                      <tr key={row.id} className="border-t border-zinc-800">
+                        <td className="p-2 font-medium">{row.username}</td><td className="p-2 text-zinc-400">{row.role}</td>
+                        <td className="p-2">{row.assigned_tickets}</td><td className="p-2">{row.resolved_tickets}</td>
+                        <td className="p-2">{row.avg_first_response_minutes == null ? '—' : `${row.avg_first_response_minutes}m`}</td>
+                        <td className="p-2">{row.replies}</td><td className="p-2">{row.approvals_decided}</td><td className="p-2">{row.audited_actions}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
           </div>
         )}
 
@@ -382,6 +439,57 @@ export default function KingdomSystemStatus() {
                   <div key={event.id} className="flex justify-between gap-3 border-b border-zinc-800 pb-2 text-sm">
                     <span>{event.username || 'System'} · {event.event_type}</span><span className="text-xs text-zinc-500">{event.severity} · {new Date(event.created_at).toLocaleString()}</span>
                   </div>
+                ))}
+              </div>
+            </section>
+            <section className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 xl:col-span-2">
+              <h2 className="text-lg font-semibold">Open operational alerts</h2>
+              <div className="mt-4 space-y-2">
+                {operationalControls.alerts.map((alert: any) => (
+                  <div key={alert.id} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 p-3">
+                    <div><p className="font-medium">{alert.title}</p><p className="text-xs text-zinc-500">{alert.description}</p></div>
+                    <button
+                      onClick={async () => {
+                        await fetch('/api/admin/operational-controls', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ action: 'resolve-alert', id: alert.id }),
+                        });
+                        await load();
+                      }}
+                      className="rounded border border-green-500/30 px-3 py-1.5 text-xs text-green-300"
+                    >
+                      Resolve
+                    </button>
+                  </div>
+                ))}
+                {operationalControls.alerts.length === 0 && <p className="text-sm text-zinc-500">No unresolved alerts.</p>}
+              </div>
+            </section>
+            <section className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 xl:col-span-2">
+              <h2 className="text-lg font-semibold">Retention policies</h2>
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                {operationalControls.policies.map((policy: any) => (
+                  <label key={policy.key} className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 p-3 text-sm">
+                    <span className="capitalize">{policy.key.replace(/_/g, ' ')}</span>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={3650}
+                        defaultValue={policy.retention_days}
+                        onBlur={async (event) => {
+                          await fetch('/api/admin/operational-controls', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ key: policy.key, retentionDays: Number(event.target.value), enabled: policy.enabled }),
+                          });
+                        }}
+                        className="w-24 rounded bg-zinc-800 px-2 py-1 text-right"
+                      />
+                      <span className="text-xs text-zinc-500">days</span>
+                    </div>
+                  </label>
                 ))}
               </div>
             </section>
