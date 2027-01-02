@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { verifyEmailConnection } from '@/lib/email';
+import { requireAdmin } from '@/lib/session';
 
 export default async function handler(
   req: NextApiRequest,
@@ -8,6 +9,8 @@ export default async function handler(
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
+  const session = await requireAdmin(req, res);
+  if (!session) return;
 
   try {
     const isConnected = await verifyEmailConnection();
@@ -17,17 +20,17 @@ export default async function handler(
         success: true,
         message: 'Email server connection verified',
         config: {
-          host: process.env.SMTP_HOST || 'not configured',
-          port: process.env.SMTP_PORT || 'not configured',
-          user: process.env.SMTP_USER ? '✓ configured' : '✗ not configured',
-          from: process.env.FROM_EMAIL || 'noreply@migistus.com',
+          hostConfigured: Boolean(process.env.SMTP_HOST),
+          portConfigured: Boolean(process.env.SMTP_PORT),
+          userConfigured: Boolean(process.env.SMTP_USER),
+          fromConfigured: Boolean(process.env.FROM_EMAIL),
         }
       });
     } else {
       return res.status(503).json({
         success: false,
         message: 'Email server connection failed',
-        error: 'Could not connect to SMTP server. Check your environment variables.'
+        error: 'Could not connect to the configured email provider.'
       });
     }
   } catch (error) {
@@ -35,7 +38,7 @@ export default async function handler(
     return res.status(500).json({
       success: false,
       message: 'Email health check failed',
-      error: error instanceof Error ? error.message : 'Unknown error'
+      error: 'The email provider check could not be completed.'
     });
   }
 }

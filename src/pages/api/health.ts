@@ -17,6 +17,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     database: 'unavailable',
     stripe: process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET ? 'ok' : 'unavailable',
     smtp: process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS ? 'ok' : 'unavailable',
+    payout: process.env.PAYOUT_PROCESSOR_URL && process.env.PAYOUT_PROCESSOR_KEY ? 'ok' : 'unavailable',
+    blob: process.env.BLOB_READ_WRITE_TOKEN ? 'ok' : 'unavailable',
     sentry: process.env.NEXT_PUBLIC_SENTRY_DSN ? 'ok' : 'degraded',
     cron: process.env.CRON_SECRET ? 'ok' : 'unavailable',
   };
