@@ -2,7 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
 import { sendEmail, emailTemplates } from '@/lib/email';
-import { OrderValidationError, resolveOrderItems } from '@/lib/orders';
+import { normalizeShippingAddress, OrderValidationError, resolveOrderItems } from '@/lib/orders';
 import { APP_URL } from '@/lib/email';
 import { CapacityError } from '@/lib/db';
 
@@ -76,6 +76,16 @@ export default async function handler(
         return res.status(200).json({ items: normalizedItems, totalAmount });
       }
 
+      let normalizedShippingAddress;
+      try {
+        normalizedShippingAddress = normalizeShippingAddress(shippingAddress);
+      } catch (error) {
+        if (error instanceof OrderValidationError) {
+          return res.status(400).json({ error: error.message });
+        }
+        throw error;
+      }
+
       if (req.body.useWallet !== true) {
         return res.status(409).json({
           error: 'Only wallet-funded orders are currently supported'
@@ -89,7 +99,7 @@ export default async function handler(
         orderNumber,
         totalAmount,
         items: normalizedItems,
-        shippingAddress,
+        shippingAddress: normalizedShippingAddress,
         billingAddress,
         notes
       });
@@ -112,7 +122,7 @@ export default async function handler(
         type: 'order_update',
         title: 'Order confirmed',
         message: `Order ${orderNumber} is paid and entering fulfillment.`,
-        actionUrl: '/account/orders',
+        actionUrl: `/account/orders/${order.id}`,
         actionText: 'View order',
         metadata: { orderId: order.id, orderNumber },
         priority: 'normal',

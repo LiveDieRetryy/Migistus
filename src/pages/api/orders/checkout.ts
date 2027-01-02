@@ -2,7 +2,7 @@ import { NextApiRequest, NextApiResponse } from 'next';
 import Stripe from 'stripe';
 import { getSessionFromRequest } from '@/lib/session';
 import { CapacityError, db } from '@/lib/db';
-import { OrderValidationError, resolveOrderItems } from '@/lib/orders';
+import { normalizeShippingAddress, OrderValidationError, resolveOrderItems } from '@/lib/orders';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || '', {
   apiVersion: '2026-02-25.clover',
@@ -39,6 +39,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (error instanceof OrderValidationError) return res.status(400).json({ error: error.message });
       throw error;
     }
+    let normalizedShippingAddress;
+    try {
+      normalizedShippingAddress = normalizeShippingAddress(shippingAddress);
+    } catch (error) {
+      if (error instanceof OrderValidationError) return res.status(400).json({ error: error.message });
+      throw error;
+    }
     if (walletAmount > priced.totalAmount) {
       return res.status(400).json({ error: 'Wallet amount exceeds the order total' });
     }
@@ -53,7 +60,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       totalAmount: priced.totalAmount,
       walletAmount,
       items: priced.items,
-      shippingAddress,
+      shippingAddress: normalizedShippingAddress,
       billingAddress,
       notes,
     });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { calculateEscrowRefund, canCustomerCancelOrder, OrderValidationError, resolveDemandPrice, resolveOrderItems, resolveProductCapacity } from '../src/lib/orders';
+import { calculateEscrowRefund, canCustomerCancelOrder, normalizeShippingAddress, OrderValidationError, resolveDemandPrice, resolveOrderItems, resolveProductCapacity } from '../src/lib/orders';
 
 const products = new Map([
   [1, { id: 1, name: 'Server product', image: '/server.png', price: 19.99, stage: 'community-drops' }],
@@ -62,6 +62,28 @@ test('customer cancellation closes after settlement or shipment', () => {
   assert.equal(canCustomerCancelOrder({ status: 'processing', escrow_status: 'settled' }), false);
   assert.equal(canCustomerCancelOrder({ status: 'shipped', escrow_status: 'reserved' }), false);
   assert.equal(canCustomerCancelOrder({ status: 'pending', settlement_locked: true }), false);
+});
+
+test('shipping addresses are normalized and incomplete addresses are rejected', () => {
+  assert.deepEqual(normalizeShippingAddress({
+    name: 'Alex Smith',
+    address: '100 Market Street',
+    city: 'Austin',
+    state: 'TX',
+    zip: '78701',
+  }), {
+    name: 'Alex Smith',
+    firstName: 'Alex',
+    lastName: 'Smith',
+    address: '100 Market Street',
+    address1: '100 Market Street',
+    city: 'Austin',
+    state: 'TX',
+    zip: '78701',
+    zipCode: '78701',
+    country: 'United States',
+  });
+  assert.throws(() => normalizeShippingAddress({ city: 'Austin' }), OrderValidationError);
 });
 
 test('product capacity uses stock first and supplier capacity as fallback', () => {

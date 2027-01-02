@@ -33,6 +33,42 @@ export interface PricedOrderItem {
   priceAdjustment?: number;
 }
 
+export function normalizeShippingAddress(value: unknown): {
+  name: string;
+  firstName: string;
+  lastName: string;
+  address: string;
+  address1: string;
+  city: string;
+  state: string;
+  zip: string;
+  zipCode: string;
+  country: string;
+} {
+  const address = value && typeof value === 'object'
+    ? value as Record<string, unknown>
+    : {};
+  const clean = (key: string, fallback = '') => String(address[key] ?? fallback).trim();
+  const fullName = clean('name') || [clean('firstName'), clean('lastName')].filter(Boolean).join(' ');
+  const nameParts = fullName.split(/\s+/);
+  const normalized = {
+    name: fullName,
+    firstName: clean('firstName', nameParts.slice(0, 1).join(' ')),
+    lastName: clean('lastName', nameParts.slice(1).join(' ')),
+    address: clean('address1') || clean('address'),
+    address1: clean('address1') || clean('address'),
+    city: clean('city'),
+    state: clean('state'),
+    zip: clean('zipCode') || clean('zip'),
+    zipCode: clean('zipCode') || clean('zip'),
+    country: clean('country', 'United States'),
+  };
+  if (!normalized.name || !normalized.address1 || !normalized.city || !normalized.state || !normalized.zipCode) {
+    throw new OrderValidationError('Shipping name, address, city, state, and postal code are required');
+  }
+  return normalized;
+}
+
 export function calculateEscrowRefund(chargedAmount: number, finalAmount: number): number {
   return Math.max(0, Math.round((chargedAmount - finalAmount) * 100) / 100);
 }

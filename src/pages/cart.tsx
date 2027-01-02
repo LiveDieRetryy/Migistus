@@ -18,10 +18,59 @@ export default function CartPage() {
   const [items, setItems] = useState<CartItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [pricing, setPricing] = useState(true);
+  const [serverTotal, setServerTotal] = useState(0);
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  const [shipping, setShipping] = useState({
+    name: '',
+    address: '',
+    city: '',
+    state: '',
+    zip: '',
+    country: 'United States',
+  });
 
   useEffect(() => {
     const stored = JSON.parse(localStorage.getItem('migistus_cart') || '[]');
     setItems(Array.isArray(stored) ? stored : []);
+  }, []);
+
+  useEffect(() => {
+    if (items.length === 0) {
+      setServerTotal(0);
+      setPricing(false);
+      return;
+    }
+    let active = true;
+    setPricing(true);
+    fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        quote: true,
+        items: items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
+      }),
+    }).then(async (response) => {
+      const data = await response.json();
+      if (!active) return;
+      if (!response.ok) throw new Error(data.error || 'Unable to verify cart prices');
+      setServerTotal(Number(data.totalAmount || 0));
+      setPricing(false);
+    }).catch((quoteError) => {
+      if (!active) return;
+      setError(quoteError instanceof Error ? quoteError.message : 'Unable to verify cart prices');
+      setPricing(false);
+    });
+    return () => { active = false; };
+  }, [items]);
+
+  useEffect(() => {
+    fetch('/api/wallet/balance', { credentials: 'include' })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = await response.json();
+        setWalletBalance(Number(data.balance || 0));
+      });
   }, []);
 
   const saveItems = (nextItems: CartItem[]) => {
@@ -37,14 +86,18 @@ export default function CartPage() {
     )));
   };
 
-  const total = items.reduce((sum, item) => (
+  const catalogTotal = items.reduce((sum, item) => (
     sum + Number(item.productPrice || 0) * item.quantity
   ), 0);
+  const total = serverTotal || catalogTotal;
 
   const checkout = async () => {
     setSubmitting(true);
     setError('');
     try {
+      if (Object.values(shipping).some((value) => !value.trim())) {
+        throw new Error('Complete the shipping address before checkout');
+      }
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -54,6 +107,7 @@ export default function CartPage() {
             productId: item.productId,
             quantity: item.quantity,
           })),
+          shippingAddress: shipping,
           useWallet: true,
           notes: 'Created from cart',
         }),
@@ -123,15 +177,48 @@ export default function CartPage() {
                   </div>
                 ))}
               </div>
-              <div className="mt-6 flex items-center justify-between rounded-xl border border-yellow-500/20 bg-zinc-900 p-5">
-                <span className="text-xl font-bold">Total: ${total.toFixed(2)}</span>
-                <button
-                  onClick={checkout}
-                  disabled={submitting || total <= 0}
-                  className="rounded-lg bg-yellow-400 px-6 py-3 font-bold text-black disabled:opacity-50"
-                >
-                  {submitting ? 'Creating Order...' : 'Checkout'}
-                </button>
+              <div className="mt-6 grid gap-6 rounded-xl border border-yellow-500/20 bg-zinc-900 p-5 lg:grid-cols-2">
+                <div>
+                  <h2 className="text-lg font-bold text-yellow-300">Shipping address</h2>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    {[
+                      ['name', 'Full name', 'name'],
+                      ['address', 'Street address', 'street-address'],
+                      ['city', 'City', 'address-level2'],
+                      ['state', 'State', 'address-level1'],
+                      ['zip', 'Postal code', 'postal-code'],
+                      ['country', 'Country', 'country-name'],
+                    ].map(([key, label, autoComplete]) => (
+                      <label key={key} className={key === 'name' || key === 'address' ? 'sm:col-span-2' : ''}>
+                        <span className="sr-only">{label}</span>
+                        <input
+                          value={shipping[key as keyof typeof shipping]}
+                          onChange={(event) => setShipping((current) => ({ ...current, [key]: event.target.value }))}
+                          autoComplete={`shipping ${autoComplete}`}
+                          placeholder={label}
+                          required
+                          className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-3"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-col justify-between">
+                  <div className="rounded-lg bg-zinc-950/50 p-4">
+                    <div className="flex justify-between text-sm text-zinc-400"><span>Current guild price</span><span>{pricing ? 'Verifying...' : `$${total.toFixed(2)}`}</span></div>
+                    <div className="mt-2 flex justify-between text-sm text-zinc-400"><span>MIGISTUS Wallet</span><span>{walletBalance === null ? 'Sign in to view' : `$${walletBalance.toFixed(2)}`}</span></div>
+                    <div className="mt-4 flex justify-between border-t border-zinc-800 pt-4 text-xl font-bold"><span>Total</span><span>${total.toFixed(2)}</span></div>
+                    <p className="mt-3 text-xs text-zinc-500">Funds remain in MIGISTUS escrow. If the final guild price drops, the difference is returned to your wallet.</p>
+                    {walletBalance !== null && walletBalance < total && <p className="mt-3 text-sm text-amber-300">Insufficient wallet balance. Add funds before checkout.</p>}
+                  </div>
+                  <button
+                    onClick={checkout}
+                    disabled={submitting || pricing || total <= 0 || (walletBalance !== null && walletBalance < total)}
+                    className="mt-4 rounded-lg bg-yellow-400 px-6 py-3 font-bold text-black disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {submitting ? 'Creating Order...' : 'Pay from Wallet'}
+                  </button>
+                </div>
               </div>
             </>
           )}
