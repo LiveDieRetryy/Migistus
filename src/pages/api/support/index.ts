@@ -31,6 +31,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   const ticketNumber = `MIG-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
   const relatedOrderId = Number(req.body.orderId);
+  if (Number.isInteger(relatedOrderId)) {
+    const relatedOrder = await db.getOrder(relatedOrderId);
+    if (!relatedOrder || Number(relatedOrder.user_id) !== session.userId) {
+      return res.status(400).json({ error: 'The selected order could not be verified for your account.' });
+    }
+  }
   const ticket = await db.createSupportTicket({
     ticketNumber,
     userId: session.userId,

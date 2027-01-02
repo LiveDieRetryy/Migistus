@@ -34,7 +34,12 @@ export default async function handler(
         return res.status(403).json({ error: 'Forbidden' });
       }
 
-      return res.status(200).json({ order });
+      const fulfillmentEvents = await db.getOrderFulfillmentEvents(Number(order.id));
+      const refunds = order.user_id === session.userId
+        ? (await db.getRefundsByUser(session.userId)).filter((refund: any) => Number(refund.order_id) === Number(order.id))
+        : [];
+
+      return res.status(200).json({ order: { ...order, fulfillment_events: fulfillmentEvents, refunds } });
     } catch (error) {
       console.error('Error fetching order:', error);
       return res.status(500).json({ error: 'Failed to fetch order' });

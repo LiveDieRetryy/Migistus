@@ -446,7 +446,7 @@ export default function OrdersPage() {
                     {/* Actions */}
                     <div className="flex gap-3 mt-4 pt-4 border-t border-zinc-800">
                       <Link
-                        href="/account/orders"
+                        href={`/account/orders/${order.id}`}
                         className="flex items-center gap-2 px-4 py-2 bg-yellow-400 text-black rounded-lg font-semibold hover:bg-yellow-300 transition-colors"
                       >
                         <Eye className="w-4 h-4" />

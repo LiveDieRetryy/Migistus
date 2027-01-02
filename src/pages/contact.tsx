@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import Head from 'next/head';
 import MainNavbar from '@/components/nav/MainNavbar';
 import { useAuth } from '@/context/AuthContext';
+import { useRouter } from 'next/router';
 import Link from 'next/link';
 
 const categories = [
@@ -19,6 +20,7 @@ const categories = [
 
 export default function ContactPage() {
   const { user, isAuthenticated, loading } = useAuth();
+  const router = useRouter();
   const [tickets, setTickets] = useState<any[]>([]);
   const [selected, setSelected] = useState<any>(null);
   const [reply, setReply] = useState('');
@@ -31,6 +33,20 @@ export default function ContactPage() {
     if (response.ok) setTickets((await response.json()).tickets || []);
   };
   useEffect(() => { if (isAuthenticated) loadTickets(); }, [isAuthenticated]);
+  useEffect(() => {
+    if (!router.isReady) return;
+    const category = typeof router.query.category === 'string' ? router.query.category : '';
+    const subject = typeof router.query.subject === 'string' ? router.query.subject : '';
+    const description = typeof router.query.description === 'string' ? router.query.description : '';
+    const orderId = typeof router.query.orderId === 'string' ? router.query.orderId : '';
+    if (!category && !subject && !description && !orderId) return;
+    setForm((current) => ({
+      category: categories.some(([value]) => value === category) ? category : current.category,
+      subject: subject.slice(0, 255) || current.subject,
+      description: description.slice(0, 10000) || current.description,
+      orderId: /^\d+$/.test(orderId) ? orderId : current.orderId,
+    }));
+  }, [router.isReady, router.query]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
