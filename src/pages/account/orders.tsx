@@ -452,6 +452,14 @@ export default function OrdersPage() {
                         <Eye className="w-4 h-4" />
                         View Details
                       </Link>
+                      <a
+                        href={`/api/orders/${order.id}/receipt`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 px-4 py-2 bg-zinc-800 text-zinc-300 rounded-lg font-semibold hover:bg-zinc-700 transition-colors"
+                      >
+                        Receipt
+                      </a>
                       {order.trackingNumber && (
                         <a
                           href={`https://www.google.com/search?q=${encodeURIComponent(order.trackingNumber + ' tracking')}`}
