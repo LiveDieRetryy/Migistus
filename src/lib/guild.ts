@@ -1,4 +1,5 @@
 import { sql } from '@vercel/postgres';
+import { db } from '@/lib/db';
 
 type Contribution = {
   userId: number;
@@ -94,7 +95,7 @@ export async function recordGuildContribution(input: Contribution) {
 }
 
 export async function unlockGuildAchievements(userId: number) {
-  await sql`
+  const unlocked = await sql`
     INSERT INTO guild_user_achievements (user_id, achievement_key)
     SELECT ${userId}, a.key
     FROM guild_achievements a
@@ -106,7 +107,35 @@ export async function unlockGuildAchievements(userId: number) {
           AND gc.contribution_type = a.required_contribution
       ) >= a.required_count
     ON CONFLICT (user_id, achievement_key) DO NOTHING
+    RETURNING achievement_key
   `;
+  for (const achievement of unlocked.rows) {
+    const preference = await sql`
+      SELECT notify_on_guild_rank
+      FROM notification_preferences
+      WHERE user_id = ${userId}
+      LIMIT 1
+    `;
+    if (preference.rows[0]?.notify_on_guild_rank === false) continue;
+    const details = await sql`
+      SELECT name, icon, reward_title
+      FROM guild_achievements
+      WHERE key = ${achievement.achievement_key}
+      LIMIT 1
+    `;
+    await db.createNotification({
+      userId,
+      type: 'system_update',
+      title: `Guild achievement unlocked: ${details.rows[0]?.name || achievement.achievement_key}`,
+      message: details.rows[0]?.reward_title
+        ? `You earned the "${details.rows[0].reward_title}" guild title.`
+        : 'Your guild contribution has been recognized.',
+      actionUrl: '/community',
+      actionText: 'View Guild Hall',
+      metadata: { achievementKey: achievement.achievement_key },
+      priority: 'normal',
+    });
+  }
 }
 
 export async function getGuildProfile(userId: number) {

@@ -138,6 +138,8 @@ export function requiredPermissionForApi(url: string, method = 'GET'): StaffPerm
     return 'marketing.manage';
   }
   if (path.includes('/api/reports')
+    || path.includes('/api/admin/profile-trust')
+    || path.includes('/kingdom/profile-trust')
     || path.includes('/api/moderation')
     || path.includes('/api/products/chat/report')) {
     return 'moderation.manage';

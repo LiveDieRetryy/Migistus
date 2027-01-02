@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { notificationStorage } from '@/utils/notificationStorage';
 import { getSessionFromRequest } from '@/lib/session';
+import { sql } from '@vercel/postgres';
 
 export default async function handler(
   req: NextApiRequest,
@@ -49,7 +50,11 @@ export default async function handler(
         'direct_messages',
         'order_updates',
         'system_announcements',
-        'marketing_emails'
+        'marketing_emails',
+        'notify_on_guild_rank',
+        'notify_on_supplier_updates',
+        'notify_on_profile_questions',
+        'notify_on_community_events'
       ];
 
       const updates: any = {};
@@ -102,6 +107,20 @@ export default async function handler(
           quietHoursEnd: updates.quiet_hours_end,
         }
       );
+      const profilePreferenceFields = [
+        'notify_on_guild_rank',
+        'notify_on_supplier_updates',
+        'notify_on_profile_questions',
+        'notify_on_community_events',
+      ];
+      for (const field of profilePreferenceFields) {
+        if (typeof updates[field] === 'boolean') {
+          await sql.query(
+            `UPDATE notification_preferences SET ${field} = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2`,
+            [updates[field], userId]
+          );
+        }
+      }
 
       return res.status(200).json(preferences);
     }

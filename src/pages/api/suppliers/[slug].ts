@@ -31,10 +31,26 @@ export default async function handler(
         WHERE p.supplier_id = ${profile.user_id}
           AND o.payment_status = 'paid'
       `;
+      const session = await getSessionFromRequest(req);
+      const follow = session ? await sql`
+        SELECT notify_launches
+        FROM supplier_follows
+        WHERE supplier_profile_id = ${profile.id} AND user_id = ${session.userId}
+        LIMIT 1
+      ` : { rows: [] };
+      const responseTime = await sql`
+        SELECT ROUND(AVG(EXTRACT(EPOCH FROM (answered_at - asked_at)) / 3600)::numeric, 1) AS avg_response_hours
+        FROM supplier_questions
+        WHERE supplier_profile_id = ${profile.id} AND answered_at IS NOT NULL
+          AND answered_at >= CURRENT_TIMESTAMP - INTERVAL '90 days'
+      `;
       return res.status(200).json({
         profile: publicProfile,
+        following: Boolean(follow.rows[0]),
+        notifyLaunches: Boolean(follow.rows[0]?.notify_launches),
         trust: {
           ...trust.rows[0],
+        avgResponseHours: Number(responseTime.rows[0]?.avg_response_hours || 0),
           fulfillmentRate: trust.rows[0]?.total_orders
             ? Number(trust.rows[0].delivered_orders) / Number(trust.rows[0].total_orders)
             : 1,

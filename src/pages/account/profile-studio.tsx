@@ -3,6 +3,7 @@ import Link from 'next/link';
 import MainNavbar from '@/components/nav/MainNavbar';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import ProfileGallery from '@/components/profile/ProfileGallery';
 
 const visibility = ['public', 'members', 'private'];
 
@@ -13,15 +14,20 @@ export default function ProfileStudioPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [interestInput, setInterestInput] = useState('');
+  const [collections, setCollections] = useState<any[]>([]);
+  const [collectionTitle, setCollectionTitle] = useState('');
+  const [collectionDescription, setCollectionDescription] = useState('');
   useEffect(() => {
     if (!isAuthenticated) return;
     Promise.all([
       fetch('/api/users/profile', { credentials: 'include' }),
       fetch('/api/profiles/analytics?type=user', { credentials: 'include' }),
-    ]).then(async ([profileResponse, analyticsResponse]) => {
+      fetch(`/api/profiles/trust?action=collections&ownerId=${user?.id}`, { credentials: 'include' }),
+    ]).then(async ([profileResponse, analyticsResponse, collectionsResponse]) => {
       const profileData = await profileResponse.json();
       setProfile(profileData.profile);
       if (analyticsResponse.ok) setAnalytics(await analyticsResponse.json());
+      if (collectionsResponse.ok) setCollections((await collectionsResponse.json()).collections || []);
     });
   }, [isAuthenticated]);
   if (!isAuthenticated) return <><MainNavbar /><main className="min-h-screen bg-zinc-950 p-10 text-center text-white"><p>Sign in to open Profile Studio.</p><Link href="/login?redirect=/account/profile-studio" className="mt-4 inline-block text-yellow-400">Sign In</Link></main></>;
@@ -53,6 +59,20 @@ export default function ProfileStudioPage() {
     setSaving(false);
     setMessage(response.ok ? `Profile saved. ${data.completeness}% complete.` : data.error || 'Unable to save profile');
   };
+  const createCollection = async () => {
+    const response = await fetch('/api/profiles/trust', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ operation: 'collection-create', title: collectionTitle, description: collectionDescription, visibility: 'public' }),
+    });
+    const data = await response.json();
+    if (!response.ok) setMessage(data.error || 'Unable to create collection');
+    else {
+      setCollections((current) => [data.collection, ...current]);
+      setCollectionTitle('');
+      setCollectionDescription('');
+    }
+  };
   const slug = String(user?.username || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return <>
     <Head><title>Profile Studio - MIGISTUS</title></Head><MainNavbar />
@@ -77,6 +97,13 @@ export default function ProfileStudioPage() {
                 <label className="flex items-center gap-3 sm:col-span-2"><input type="checkbox" checked={profile.privacy?.search !== false} onChange={(e) => setProfile({ ...profile, privacy: { ...profile.privacy, search: e.target.checked } })} /> Include my profile in member discovery</label>
                 <label className="flex items-center gap-3 sm:col-span-2"><input type="checkbox" checked={profile.privacy?.onlineStatus !== false} onChange={(e) => setProfile({ ...profile, privacy: { ...profile.privacy, onlineStatus: e.target.checked } })} /> Show my online status</label>
               </div>
+            </section>
+            <ProfileGallery ownerType="user" ownerId={Number(user?.id || 0)} editable />
+            <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
+              <h2 className="text-xl font-bold">Collections</h2>
+              <p className="mt-2 text-sm text-zinc-400">Organize products and gallery items into public showcases.</p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto]"><input value={collectionTitle} onChange={(event) => setCollectionTitle(event.target.value)} placeholder="Collection title" className="rounded-lg border border-zinc-700 bg-zinc-800 p-3" /><input value={collectionDescription} onChange={(event) => setCollectionDescription(event.target.value)} placeholder="Short description" className="rounded-lg border border-zinc-700 bg-zinc-800 p-3" /><button onClick={createCollection} disabled={collectionTitle.trim().length < 3} className="rounded-lg bg-yellow-500 px-5 font-bold text-black disabled:opacity-50">Create</button></div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">{collections.map((collection) => <article key={collection.id} className="rounded-lg border border-zinc-700 bg-zinc-950/40 p-4"><h3 className="font-semibold">{collection.title}</h3><p className="mt-1 text-sm text-zinc-400">{collection.description}</p><p className="mt-2 text-xs capitalize text-zinc-500">{collection.visibility} · {collection.items?.length || 0} items</p></article>)}{!collections.length && <p className="text-sm text-zinc-500">No collections yet.</p>}</div>
             </section>
             <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
               <h2 className="text-xl font-bold">Featured identity</h2>

@@ -18,6 +18,9 @@ import { Shield, Award, Star, TrendingUp, Users as UsersIcon, Heart, MessageCirc
 import AvatarEffects, { AvatarEffectType } from '@/components/effects/AvatarEffects';
 import ProfileEffects, { ProfileEffectType } from '@/components/effects/ProfileEffects';
 import { DisplayNameFont, DisplayNameEffect, getDisplayNameClasses, getDisplayNameStyle } from '@/lib/displayNameStyles';
+import ReportProfileButton from '@/components/profile/ReportProfileButton';
+import ProfileGallery from '@/components/profile/ProfileGallery';
+import ProfileShareButton from '@/components/profile/ProfileShareButton';
 
 interface UserProfile {
   id: number;
@@ -1598,6 +1601,7 @@ export default function UserProfilePage() {
                         <p className="mt-1 text-xs text-zinc-500">Configure discovery interests, featured items, and who can view each profile section in Profile Studio.</p>
                         <Link href="/account/profile-studio" className="mt-3 inline-block rounded-lg bg-yellow-500 px-4 py-2 text-sm font-bold text-black">Open Profile Studio</Link>
                       </div>
+                      <div className="mb-4 flex justify-end gap-2"><ProfileShareButton profileType="user" profileId={profile.id} title={profile.username} description={profile.bio || 'MIGISTUS guild member'} />{!isOwnProfile && <ReportProfileButton targetType="user" targetId={profile.id} label="Report profile" />}</div>
                       {profile.featured && (profile.featured.post || profile.featured.product || profile.featured.party || profile.featured.review) && (
                         <section className="mb-6 rounded-2xl border border-yellow-500/20 bg-yellow-500/5 p-5">
                           <h2 className="text-sm font-bold uppercase tracking-widest text-yellow-400">Featured by {profile.username}</h2>
@@ -1609,6 +1613,7 @@ export default function UserProfilePage() {
                           </div>
                         </section>
                       )}
+                      <ProfileGallery ownerType="user" ownerId={profile.id} />
                     </div>
                   ) : (
                     <div className="bg-gradient-to-br from-zinc-800/70 to-zinc-900/70 rounded-xl p-5 border border-zinc-700">

@@ -74,6 +74,30 @@ export default function NotificationPreferences({ className = '' }: Notification
       label: 'System Alerts',
       description: 'Important platform notifications',
       channels: { inApp: true, email: true, push: true }
+    },
+    {
+      type: 'guild',
+      label: 'Guild Rank & Achievements',
+      description: 'Rank progress, quest rewards, and achievement unlocks',
+      channels: { inApp: true, email: false, push: false }
+    },
+    {
+      type: 'supplier',
+      label: 'Supplier Updates',
+      description: 'Launches and updates from suppliers you follow',
+      channels: { inApp: true, email: true, push: false }
+    },
+    {
+      type: 'question',
+      label: 'Profile Questions',
+      description: 'Supplier questions and published answers',
+      channels: { inApp: true, email: true, push: false }
+    },
+    {
+      type: 'event',
+      label: 'Community Events',
+      description: 'Party, gathering, and RSVP reminders',
+      channels: { inApp: true, email: true, push: true }
     }
   ]);
 
@@ -111,7 +135,11 @@ export default function NotificationPreferences({ className = '' }: Notification
                 message: 'direct_messages',
                 order: 'notify_on_orders',
                 marketing: 'marketing_emails',
-                system: 'system_announcements'
+                system: 'system_announcements',
+                guild: 'notify_on_guild_rank',
+                supplier: 'notify_on_supplier_updates',
+                question: 'notify_on_profile_questions',
+                event: 'notify_on_community_events'
               };
               
               const dbField = dbFieldMap[pref.type];
@@ -165,7 +193,11 @@ export default function NotificationPreferences({ className = '' }: Notification
           marketing: 'marketing_emails',
           system: 'system_announcements',
           like: 'product_votes',
-          order: 'order_updates'
+          order: 'order_updates',
+          guild: 'notify_on_guild_rank',
+          supplier: 'notify_on_supplier_updates',
+          question: 'notify_on_profile_questions',
+          event: 'notify_on_community_events'
         };
         
         const dbField = dbFieldMap[pref.type];

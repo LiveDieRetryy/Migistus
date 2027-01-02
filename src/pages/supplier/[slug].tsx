@@ -4,6 +4,10 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { getSupplierAvatar } from '../../lib/utils';
 import { useAuth } from '@/context/AuthContext';
+import ReportProfileButton from '@/components/profile/ReportProfileButton';
+import ProfileGallery from '@/components/profile/ProfileGallery';
+import SupplierQuestions from '@/components/profile/SupplierQuestions';
+import ProfileShareButton from '@/components/profile/ProfileShareButton';
 import {
   ArrowLeft,
   MapPin,
@@ -121,6 +125,7 @@ interface SupplierProfile {
     votes: number;
     pledges: number;
     stage: string;
+    slug?: string;
   }>;
   achievements: Array<{
     id: string;
@@ -138,6 +143,7 @@ interface SupplierProfile {
     total_orders?: number;
     delivered_orders?: number;
     fulfillmentRate?: number;
+    avgResponseHours?: number;
   };
 }
 
@@ -176,7 +182,8 @@ export default function SupplierProfilePage() {
         setSupplier(null);
         return;
       }
-      const { profile, trust } = await response.json();
+      const { profile, trust, following } = await response.json();
+      setIsFollowing(Boolean(following));
       const productsResponse = await fetch('/api/products', { cache: 'no-store' });
       const productsPayload = productsResponse.ok ? await productsResponse.json() : { products: [] };
       const products = (productsPayload.products || []).filter((product: any) =>
@@ -246,6 +253,7 @@ export default function SupplierProfilePage() {
           votes: Number(product.votes || 0),
           pledges: Number(product.pledges || 0),
           stage: product.stage || 'active',
+          slug: product.slug,
         })),
         achievements: profile.is_verified ? [{
           id: 'verified',
@@ -659,10 +667,10 @@ export default function SupplierProfilePage() {
 
     try {
       if (!supplier) return;
-      const response = await fetch('/api/followers', {
+      const response = await fetch('/api/profiles/trust', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ followingId: Number(supplier.id), action: isFollowing ? 'unfollow' : 'follow' }),
+        body: JSON.stringify({ operation: 'supplier-follow', supplierId: Number(supplier.profileId), follow: !isFollowing }),
       });
       if (!response.ok) return;
       setIsFollowing(!isFollowing);
@@ -897,6 +905,7 @@ export default function SupplierProfilePage() {
                 <div><p className="text-xs uppercase tracking-widest text-zinc-500">Fulfillment rate</p><p className="mt-1 text-2xl font-bold text-green-400">{Math.round(Number(supplier.trust?.fulfillmentRate ?? 1) * 100)}%</p></div>
                 <div><p className="text-xs uppercase tracking-widest text-zinc-500">Paid orders delivered</p><p className="mt-1 text-2xl font-bold text-white">{supplier.trust?.delivered_orders || 0}</p></div>
                 <div><p className="text-xs uppercase tracking-widest text-zinc-500">Profile readiness</p><p className="mt-1 text-2xl font-bold text-yellow-400">{supplier.profileCompleteness}%</p></div>
+                {supplier.trust?.avgResponseHours ? <div><p className="text-xs uppercase tracking-widest text-zinc-500">Public Q&A response</p><p className="mt-1 text-2xl font-bold text-blue-400">{supplier.trust.avgResponseHours}h</p></div> : null}
               </div>
 
               {/* Stats Row - Modern Cards with Hover Effects */}
@@ -977,6 +986,9 @@ export default function SupplierProfilePage() {
 
         {/* Tab Content */}
         <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 py-4 sm:py-6 lg:py-8">
+          <div className="mb-4 flex justify-end gap-2">{supplier.profileId && <button onClick={() => fetch('/api/profiles/trust', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operation: 'favorite', favoriteType: 'supplier', favoriteId: supplier.profileId }) })} className="rounded-lg bg-zinc-800 px-4 py-2 text-sm font-semibold hover:bg-zinc-700">Save Supplier</button>}{supplier.profileId && <ProfileShareButton profileType="supplier" profileId={supplier.profileId} title={supplier.companyName} description={supplier.shortBio} />}{!isOwnProfile && supplier.profileId && <ReportProfileButton targetType="supplier" targetId={supplier.profileId} label="Report supplier" />}</div>
+          {supplier.profileId && <div className="mb-8"><ProfileGallery ownerType="supplier" ownerId={supplier.profileId} editable={isOwnProfile} /></div>}
+          {supplier.profileId && <div className="mb-8"><SupplierQuestions supplierId={supplier.profileId} isOwner={isOwnProfile} /></div>}
           {/* Overview Tab */}
           {activeTab === 'overview' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">
@@ -1026,7 +1038,7 @@ export default function SupplierProfilePage() {
                   <h3 className="text-lg sm:text-xl font-semibold text-white mb-4 sm:mb-6">Featured Products</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
                     {supplier.featuredProducts.map((product) => (
-                      <div key={product.id} className="bg-zinc-800 rounded-lg p-4">
+                      <Link key={product.id} href={`/products/${product.slug || product.id}`} onClick={() => fetch('/api/profiles/analytics', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'supplier', profileId: supplier.profileId, event: 'product_clicks' }) })} className="block bg-zinc-800 rounded-lg p-4 transition hover:border-yellow-500/30">
                         <div className="aspect-square bg-zinc-700 rounded-lg mb-4 overflow-hidden">
                           <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
                         </div>
@@ -1048,7 +1060,7 @@ export default function SupplierProfilePage() {
                           <span>{product.votes} votes</span>
                           <span>{product.pledges} pledges</span>
                         </div>
-                      </div>
+                      </Link>
                     ))}
                   </div>
                 </div>
