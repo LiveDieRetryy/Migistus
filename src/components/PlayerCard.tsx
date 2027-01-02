@@ -46,6 +46,11 @@ interface UserProfile {
   };
   badges?: string[];
   titles?: string[];
+  guild?: {
+    points: number;
+    rank: { name: string; level: number };
+    achievements: Array<{ key: string; name: string; icon: string; earned_at: string }>;
+  } | null;
 }
 
 export default function PlayerCard({ userId, username, onClose, position }: PlayerCardProps) {
@@ -298,6 +303,25 @@ export default function PlayerCard({ userId, username, onClose, position }: Play
           )}
 
           {/* Stats */}
+          {profile.guild && (
+            <div className="mb-4 rounded-xl border border-yellow-500/20 bg-yellow-500/5 p-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs uppercase tracking-widest text-yellow-500">Guild Rank</p>
+                  <p className="mt-1 font-bold text-white">{profile.guild.rank.name} · Level {profile.guild.rank.level}</p>
+                </div>
+                <div className="text-right"><p className="text-xl font-black text-yellow-400">{profile.guild.points}</p><p className="text-[10px] text-zinc-500">contribution points</p></div>
+              </div>
+              {profile.guild.achievements.length > 0 && (
+                <div className="mt-3 flex gap-2">
+                  {profile.guild.achievements.slice(0, 6).map((achievement) => (
+                    <span key={achievement.key} title={achievement.name} className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-lg">{achievement.icon}</span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="mb-4 space-y-2">
             <h4 className="text-xs font-semibold text-zinc-400 uppercase mb-3">Member Stats</h4>
             <div className="grid grid-cols-2 gap-2">

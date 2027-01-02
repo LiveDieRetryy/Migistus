@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
 import { emitActivity } from '@/utils/socketEmitter';
+import { recordGuildContribution } from '@/lib/guild';
 
 export default async function handler(
   req: NextApiRequest,
@@ -56,6 +57,13 @@ export default async function handler(
         imageUrl,
         type,
         visibility
+      });
+      await recordGuildContribution({
+        userId: session.userId,
+        type: 'community_contribution',
+        points: 5,
+        sourceType: 'post',
+        sourceId: post.id,
       });
 
       // Emit real-time activity for new post

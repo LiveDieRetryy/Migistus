@@ -5,6 +5,7 @@ import { sendEmail, emailTemplates } from '@/lib/email';
 import { normalizeShippingAddress, OrderValidationError, resolveOrderItems } from '@/lib/orders';
 import { APP_URL } from '@/lib/email';
 import { CapacityError } from '@/lib/db';
+import { recordGuildContribution } from '@/lib/guild';
 
 export default async function handler(
   req: NextApiRequest,
@@ -115,6 +116,13 @@ export default async function handler(
           productId: item.productId,
           eventType: 'purchase',
           metadata: { orderId: order.id, quantity: item.quantity, chargedAmount: item.totalPrice },
+        });
+        await recordGuildContribution({
+          userId: session.userId,
+          type: 'product_participation',
+          points: 10,
+          sourceType: 'order_item',
+          sourceId: `${order.id}:${item.productId}`,
         });
       }
       await db.createNotification({

@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
+import { recordGuildContribution } from '@/lib/guild';
 
 const getUserFromSession = async (req: NextApiRequest): Promise<number | null> => {
   try {
@@ -85,6 +86,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         title: title.trim(),
         content: content.trim(),
         verifiedPurchase: true
+      });
+      await recordGuildContribution({
+        userId,
+        type: 'verified_review',
+        points: 25,
+        sourceType: 'review',
+        sourceId: newReview.id,
       });
 
       return res.status(201).json(newReview);

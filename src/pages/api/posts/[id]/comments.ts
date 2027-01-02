@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { db } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/session';
+import { recordGuildContribution } from '@/lib/guild';
 
 export default async function handler(
   req: NextApiRequest,
@@ -42,6 +43,13 @@ export default async function handler(
       }
 
       const comment = await db.createComment(postId, session.userId, content);
+      await recordGuildContribution({
+        userId: session.userId,
+        type: 'community_contribution',
+        points: 3,
+        sourceType: 'post_comment',
+        sourceId: comment.id,
+      });
       return res.status(201).json({ comment });
     } catch (error) {
       console.error('Error creating comment:', error);

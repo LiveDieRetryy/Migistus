@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { getSessionFromRequest, requireAdmin, requireAuth } from '@/lib/session';
 import { sanitizeAdminUser, sanitizePublicUser } from '@/lib/userSanitizer';
 import { requireStaffApproval } from '@/lib/staffApprovals';
+import { getGuildProfile } from '@/lib/guild';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const { id } = req.query;
@@ -21,11 +22,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const profile = await db.getUserProfile(userId);
       
       // Fetch live stats from database
-      const [followers, following, pledges, votes] = await Promise.all([
+      const [followers, following, pledges, votes, guild] = await Promise.all([
         db.getFollowers(userId).then(f => f.length).catch(() => 0),
         db.getFollowing(userId).then(f => f.length).catch(() => 0),
         db.getUserPledges(userId).then(p => p.length).catch(() => 0),
-        db.getUserVotes(userId).then(v => v.length).catch(() => 0)
+        db.getUserVotes(userId).then(v => v.length).catch(() => 0),
+        getGuildProfile(userId).catch(() => null)
       ]);
       
       // Merge user and profile data with live stats
@@ -45,6 +47,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         displayNameColorSecondary: profile?.display_name_color_secondary || '#000000',
         location: profile?.location,
         isInvisible: profile?.is_invisible,
+        guild,
         stats: {
           followers,
           following,

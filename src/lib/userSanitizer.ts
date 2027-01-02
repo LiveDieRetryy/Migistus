@@ -42,6 +42,10 @@ const publicFields = [
   'displayNameColor',
   'displayNameColorSecondary',
   'location',
+  'badges',
+  'titles',
+  'stats',
+  'guild',
 ];
 
 const adminFields = [

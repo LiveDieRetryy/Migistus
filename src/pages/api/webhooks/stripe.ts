@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import Stripe from 'stripe';
+import { recordGuildContribution } from '@/lib/guild';
 import { db } from '@/lib/db';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || '', {
@@ -100,6 +101,13 @@ export default async function handler(
             actionUrl: '/account/orders',
             actionText: 'View order',
             metadata: { orderId: order.id, paymentIntentId: paymentIntent.id },
+          });
+          await recordGuildContribution({
+            userId: Number(paymentIntent.metadata.userId),
+            type: 'product_participation',
+            points: 10,
+            sourceType: 'paid_order',
+            sourceId: order.id,
           });
         }
         break;

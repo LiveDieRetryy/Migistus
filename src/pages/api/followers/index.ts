@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { getSessionFromRequest } from '@/lib/session';
 import { db } from '@/lib/db';
+import { recordGuildContribution } from '@/lib/guild';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === 'GET') {
@@ -127,6 +128,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     try {
       if (action === 'follow') {
         await db.followUser(followerId, followingId);
+        await recordGuildContribution({
+          userId: followerId,
+          type: 'connection_created',
+          points: 2,
+          sourceType: 'follow',
+          sourceId: followingId,
+        });
         console.log(`✅ User ${followerId} followed user ${followingId}`);
         return res.status(200).json({ 
           success: true, 

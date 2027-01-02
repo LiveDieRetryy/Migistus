@@ -3,6 +3,7 @@ import { productStorage } from '@/utils/productStorageV2';
 import { getSessionFromRequest } from '@/lib/session';
 import { db } from '@/lib/db';
 import { isRateLimited, getClientIp } from '@/lib/rateLimit';
+import { recordGuildContribution } from '@/lib/guild';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
@@ -92,6 +93,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           voteWeight: value,
         });
       }
+      await recordGuildContribution({
+        userId: session.userId,
+        type: 'product_participation',
+        points: 5,
+        sourceType: 'vote',
+        sourceId: `${productId}:${vote.id || new Date().toISOString().slice(0, 10)}`,
+      });
       return res.status(201).json(vote);
     }
 

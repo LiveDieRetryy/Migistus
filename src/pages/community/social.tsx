@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useMemo } from 'react';
 import Head from 'next/head';
 import MainNavbar from '@/components/nav/MainNavbar';
 import CreatePost from '@/components/social/CreatePost';
@@ -14,6 +15,20 @@ export default function CommunitySocialPage() {
   const [activeTab, setActiveTab] = useState<'following' | 'explore'>('following');
   const [searchQuery, setSearchQuery] = useState('');
   const [stats, setStats] = useState({ totalPosts: 0, totalLikes: 0, totalComments: 0, activeUsers: 0 });
+  const trendingTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const post of posts) {
+      const matcher = /#([a-z0-9_]{2,30})/gi;
+      let match: RegExpExecArray | null;
+      while ((match = matcher.exec(post.content)) !== null) {
+        const tag = match[1].toLowerCase();
+        counts.set(tag, (counts.get(tag) || 0) + 1);
+      }
+    }
+    return Array.from(counts, ([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+      .slice(0, 5);
+  }, [posts]);
 
   useEffect(() => {
     loadPosts();
@@ -238,7 +253,7 @@ export default function CommunitySocialPage() {
               <div className="bg-zinc-900/50 border border-yellow-500/20 rounded-2xl p-6">
                 <h3 className="text-lg font-bold text-yellow-400 mb-4">🔥 Trending Tags</h3>
                 <div className="space-y-2">
-                  {['migistus', 'drops', 'community', 'guild', 'pledges'].map((tag, index) => (
+                  {trendingTags.map(({ tag, count }) => (
                     <button
                       key={tag}
                       onClick={() => {
@@ -249,10 +264,11 @@ export default function CommunitySocialPage() {
                     >
                       <span className="text-blue-400">#{tag}</span>
                       <span className="text-gray-400 text-sm ml-2">
-                        {Math.floor(Math.random() * 50) + 10} posts
+                        {count} {count === 1 ? 'post' : 'posts'}
                       </span>
                     </button>
                   ))}
+                  {!trendingTags.length && <p className="text-sm text-zinc-500">Use hashtags in posts to create the first trends.</p>}
                 </div>
               </div>
 

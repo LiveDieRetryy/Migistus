@@ -31,6 +31,11 @@ interface UserProfile {
   joinedDate: string;
   titles: string[];
   badges: string[];
+  guild?: {
+    points: number;
+    rank: { name: string; level: number };
+    achievements: Array<{ key: string; name: string; icon: string }>;
+  } | null;
   links: { name: string; url: string }[];
   avatarEffect?: AvatarEffectType;
   profileEffect?: ProfileEffectType;
@@ -423,6 +428,7 @@ export default function UserProfilePage() {
                 titles: user.titles || [],
                 badges: user.badges || [],
                 links: user.links || [],
+                guild: null,
                 avatarEffect: user.avatarEffect,
                 profileEffect: user.profileEffect,
                 displayNameFont: user.displayNameFont,
@@ -437,6 +443,11 @@ export default function UserProfilePage() {
                   following: user.following || 0
                 }
               };
+              const detailedResponse = await fetch(`/api/users/${user.id}`);
+              if (detailedResponse.ok) {
+                const detailedUser = await detailedResponse.json();
+                foundProfile.guild = detailedUser.guild || null;
+              }
             }
           }
         }
@@ -1368,6 +1379,17 @@ export default function UserProfilePage() {
                         <span className="text-gray-400 text-[10px] sm:text-xs hidden xs:inline">Following</span>
                       </button>
                     </div>
+                    {profile.guild && (
+                      <div className="mb-4 flex flex-wrap items-center justify-center gap-2 lg:justify-start">
+                        <span className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-1.5 text-sm font-bold text-yellow-300">
+                          🛡️ {profile.guild.rank.name} · Level {profile.guild.rank.level}
+                        </span>
+                        <span className="rounded-lg bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300">{profile.guild.points} contribution points</span>
+                        {profile.guild.achievements.slice(0, 5).map((achievement) => (
+                          <span key={achievement.key} title={achievement.name} className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-lg">{achievement.icon}</span>
+                        ))}
+                      </div>
+                    )}
                     
                     {/* Member Since */}
                     <div className="flex items-center gap-2 text-gray-300 mb-4 bg-zinc-800/50 w-full lg:w-fit mx-auto lg:mx-0 px-3 sm:px-4 py-2 rounded-lg border border-zinc-700">
