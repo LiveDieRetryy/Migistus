@@ -27,7 +27,12 @@ export default function KingdomApp({ Component, pageProps }: AppProps) {
     <ErrorBoundary>
       <AuthProvider>
         <ToastProvider>
-          <KingdomPageShell>{getLayout(<Component {...pageProps} />)}</KingdomPageShell>
+          <KingdomPageShell>
+            <a href="#main-content" className="skip-link">Skip to main content</a>
+            <div id="main-content" tabIndex={-1}>
+              {getLayout(<Component {...pageProps} />)}
+            </div>
+          </KingdomPageShell>
         </ToastProvider>
       </AuthProvider>
     </ErrorBoundary>

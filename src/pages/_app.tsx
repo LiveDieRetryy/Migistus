@@ -110,7 +110,10 @@ export default function App({ Component, pageProps }: AppProps) {
             <ToastProvider>
               <AnalyticsProvider>
                 <MainLayout showFooter={showFooter}>
-                  {getLayout(<Component {...pageProps} />)}
+                  <a href="#main-content" className="skip-link">Skip to main content</a>
+                  <div id="main-content" tabIndex={-1}>
+                    {getLayout(<Component {...pageProps} />)}
+                  </div>
                 </MainLayout>
               </AnalyticsProvider>
             </ToastProvider>
