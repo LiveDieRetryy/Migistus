@@ -34,14 +34,16 @@ export default async function handler(
         await db.createUserStats(userId);
         await db.createUserSettings(userId);
         
+        const createdProfile = await db.getUserProfile(userId);
         return res.status(200).json({
-          profile: await db.getUserProfile(userId),
+          profile: createdProfile,
           stats: await db.getUserStats(userId),
-          settings: await db.getUserSettings(userId)
+          settings: await db.getUserSettings(userId),
+          completeness: profileCompletion(createdProfile, 'user'),
         });
       }
 
-      return res.status(200).json({ profile, stats, settings });
+      return res.status(200).json({ profile, stats, settings, completeness: profileCompletion(profile, 'user') });
     } catch (error) {
       console.error('Error fetching profile:', error);
       return res.status(500).json({ error: 'Failed to fetch profile' });

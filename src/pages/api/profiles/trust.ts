@@ -24,6 +24,51 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!session) return res.status(401).json({ error: 'Unauthorized' });
       return res.status(200).json({ recommendations: await getProfileRecommendations(session.userId) });
     }
+    if (req.method === 'GET' && action === 'featured-options') {
+      if (!session) return res.status(401).json({ error: 'Unauthorized' });
+      const [posts, products, parties, reviews] = await Promise.all([
+        sql`
+          SELECT id, content, image_url
+          FROM posts
+          WHERE user_id = ${session.userId}
+          ORDER BY created_at DESC
+          LIMIT 30
+        `,
+        sql`
+          SELECT DISTINCT p.id, p.name, p.slug, p.image
+          FROM products p
+          LEFT JOIN wishlist w ON w.product_id = p.id AND w.user_id = ${session.userId}
+          LEFT JOIN order_items oi ON oi.product_id = p.id
+          LEFT JOIN orders o ON o.id = oi.order_id AND o.user_id = ${session.userId}
+          LEFT JOIN pledges pl ON pl.product_id = p.id AND pl.user_id = ${session.userId}
+          WHERE w.id IS NOT NULL OR o.id IS NOT NULL OR pl.id IS NOT NULL
+          ORDER BY p.name
+          LIMIT 30
+        `,
+        sql`
+          SELECT p.id, p.name, p.icon, p.category
+          FROM guild_party_members pm
+          JOIN guild_parties p ON p.id = pm.party_id
+          WHERE pm.user_id = ${session.userId} AND pm.status = 'active' AND p.archived_at IS NULL
+          ORDER BY p.name
+          LIMIT 30
+        `,
+        sql`
+          SELECT r.id, r.title, r.rating, p.name AS product_name
+          FROM product_reviews r
+          JOIN products p ON p.id = r.product_id
+          WHERE r.user_id = ${session.userId} AND r.status = 'published'
+          ORDER BY r.created_at DESC
+          LIMIT 30
+        `,
+      ]);
+      return res.status(200).json({
+        posts: posts.rows,
+        products: products.rows,
+        parties: parties.rows,
+        reviews: reviews.rows,
+      });
+    }
 
     if (req.method === 'GET' && action === 'gallery') {
       const ownerType = req.query.ownerType === 'supplier' ? 'supplier' : 'user';
@@ -63,13 +108,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           c.*,
           COALESCE(json_agg(
             json_build_object(
+              'itemId', ci.id,
               'productId', ci.product_id,
               'galleryItemId', ci.gallery_item_id,
-              'sortOrder', ci.sort_order
+              'sortOrder', ci.sort_order,
+              'productName', p.name,
+              'galleryCaption', g.caption,
+              'galleryAltText', g.alt_text
             ) ORDER BY ci.sort_order
           ) FILTER (WHERE ci.id IS NOT NULL), '[]'::json) AS items
         FROM profile_collections c
         LEFT JOIN profile_collection_items ci ON ci.collection_id = c.id
+        LEFT JOIN products p ON p.id = ci.product_id
+        LEFT JOIN profile_gallery_items g ON g.id = ci.gallery_item_id
         WHERE c.owner_user_id = ${ownerId}
           AND (c.visibility IN ('public', 'members') OR c.owner_user_id = ${session.userId})
         GROUP BY c.id
@@ -98,10 +149,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const url = safeProfileMediaUrl(req.body.url, itemType);
       if (!url) return res.status(400).json({ error: itemType === 'video' ? 'Use a valid YouTube or Vimeo URL.' : 'Provide a valid HTTPS URL.' });
       const visibility = ['private', 'members', 'public'].includes(req.body.visibility) ? req.body.visibility : 'public';
+      const altText = text(req.body.altText, 500);
+      if (itemType === 'image' && !altText) return res.status(400).json({ error: 'Alt text is required for profile images.' });
       const item = await sql`
-        INSERT INTO profile_gallery_items (owner_type, owner_id, item_type, url, caption, sort_order, visibility)
+        INSERT INTO profile_gallery_items (owner_type, owner_id, item_type, url, caption, alt_text, sort_order, visibility)
         VALUES (
-          ${ownerType}, ${ownerId}, ${itemType}, ${url}, ${text(req.body.caption, 1000)},
+          ${ownerType}, ${ownerId}, ${itemType}, ${url}, ${text(req.body.caption, 1000)}, ${altText},
           ${integer(req.body.sortOrder) || 0}, ${visibility}
         )
         RETURNING *
@@ -150,6 +203,63 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         INSERT INTO profile_collection_items (collection_id, product_id, gallery_item_id, sort_order)
         VALUES (${collectionId}, ${productId}, ${galleryItemId}, ${integer(req.body.sortOrder) || 0})
       `;
+      return res.status(200).json({ success: true });
+    }
+
+    if (operation === 'collection-update') {
+      const collectionId = integer(req.body.collectionId);
+      const result = await sql`
+        UPDATE profile_collections
+        SET
+          title = ${text(req.body.title, 160)},
+          description = ${text(req.body.description, 2000)},
+          visibility = ${['public', 'members', 'private'].includes(req.body.visibility) ? req.body.visibility : 'public'}
+        WHERE id = ${collectionId} AND owner_user_id = ${session.userId}
+        RETURNING *
+      `;
+      return result.rows[0]
+        ? res.status(200).json({ collection: result.rows[0] })
+        : res.status(404).json({ error: 'Collection not found' });
+    }
+    if (operation === 'collection-delete') {
+      const result = await sql`
+        DELETE FROM profile_collections
+        WHERE id = ${integer(req.body.collectionId)} AND owner_user_id = ${session.userId}
+        RETURNING id
+      `;
+      return result.rows[0]
+        ? res.status(200).json({ success: true })
+        : res.status(404).json({ error: 'Collection not found' });
+    }
+    if (operation === 'collection-item-delete') {
+      const itemId = integer(req.body.itemId);
+      const result = await sql`
+        DELETE FROM profile_collection_items ci
+        USING profile_collections c
+        WHERE ci.id = ${itemId}
+          AND ci.collection_id = c.id
+          AND c.owner_user_id = ${session.userId}
+        RETURNING ci.id
+      `;
+      return result.rows[0]
+        ? res.status(200).json({ success: true })
+        : res.status(404).json({ error: 'Collection item not found' });
+    }
+    if (operation === 'collection-reorder') {
+      const collectionId = integer(req.body.collectionId);
+      const owned = await sql`
+        SELECT id FROM profile_collections
+        WHERE id = ${collectionId} AND owner_user_id = ${session.userId}
+      `;
+      if (!owned.rows[0]) return res.status(404).json({ error: 'Collection not found' });
+      const itemIds = Array.isArray(req.body.itemIds) ? req.body.itemIds.map(integer).filter(Number.isInteger) : [];
+      for (let index = 0; index < itemIds.length; index += 1) {
+        await sql`
+          UPDATE profile_collection_items
+          SET sort_order = ${index}
+          WHERE id = ${itemIds[index]} AND collection_id = ${collectionId}
+        `;
+      }
       return res.status(200).json({ success: true });
     }
 

@@ -65,6 +65,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       SELECT
         c.*,
         COALESCE(json_agg(json_build_object(
+          'itemId', ci.id,
           'productId', ci.product_id,
           'galleryItemId', ci.gallery_item_id,
           'sortOrder', ci.sort_order,
