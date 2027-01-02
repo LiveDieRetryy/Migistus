@@ -68,6 +68,7 @@ export default function DirectMessageThread({
   const [newMessage, setNewMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -186,6 +187,7 @@ export default function DirectMessageThread({
     if ((!newMessage.trim() && !selectedFile) || !isAuthenticated) return;
 
     setSending(true);
+    setSendError('');
     try {
       const payload: any = {
         recipientId: otherUserId,
@@ -242,11 +244,11 @@ export default function DirectMessageThread({
       } else {
         const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
         console.error('[DirectMessageThread] Failed to send message:', response.status, errorData);
-        alert(`Failed to send message: ${errorData.error || 'Unknown error'}`);
+        setSendError(errorData.error || 'Unable to send this message.');
       }
     } catch (error) {
       console.error('Error sending message:', error);
-      alert('Error sending message');
+      setSendError('Unable to send this message. Check your connection and try again.');
     } finally {
       setSending(false);
     }
@@ -733,6 +735,16 @@ export default function DirectMessageThread({
           </button>
         </div>
       </div>
+
+      {/* Delete Confirmation Dialog */}
+      {sendError && (
+        <div role="alert" className="fixed bottom-20 left-1/2 z-40 w-[min(90%,520px)] -translate-x-1/2 rounded-lg border border-red-500/30 bg-red-950/95 px-4 py-3 text-sm text-red-200 shadow-xl">
+          <div className="flex items-center justify-between gap-4">
+            <span>{sendError}</span>
+            <button onClick={() => setSendError('')} aria-label="Dismiss message error" className="font-bold">×</button>
+          </div>
+        </div>
+      )}
 
       {/* Delete Confirmation Dialog */}
       {showDeleteDialog && deletingMessage && (

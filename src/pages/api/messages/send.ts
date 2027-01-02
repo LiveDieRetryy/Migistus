@@ -6,6 +6,7 @@ import { getSessionFromRequest } from '@/lib/session';
 import { db } from '@/lib/db';
 import { sendEmail, emailTemplates } from '@/lib/email';
 import { APP_URL } from '@/lib/email';
+import { getClientIp, isRateLimited } from '@/lib/rateLimit';
 
 // Helper function to check if user1 follows user2
 async function checkIfFollowing(userId1: number, userId2: number): Promise<boolean> {
@@ -34,11 +35,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const { conversationId, recipientId, content, replyToId } = req.body;
 
-    if (!content || content.trim().length === 0) {
+    if (isRateLimited(`message-send:${userId}:${getClientIp(req)}`, 30, 60 * 1000)) {
+      return res.status(429).json({ error: 'You are sending messages too quickly. Please wait a moment.' });
+    }
+    if (typeof content !== 'string' || content.trim().length === 0) {
       return res.status(400).json({ error: 'Message content is required' });
     }
     if (content.length > 5000) {
       return res.status(400).json({ error: 'Message is too long' });
+    }
+    if (!conversationId && (!Number.isInteger(Number(recipientId)) || Number(recipientId) === userId)) {
+      return res.status(400).json({ error: 'A different valid recipient is required' });
     }
 
     let finalConversationId = conversationId;
@@ -120,6 +127,24 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (conversation.rows.length === 0) {
       return res.status(403).json({ error: 'Access denied - not part of conversation' });
+    }
+    if (
+      conversation.rows[0].status === 'pending'
+      && Number(conversation.rows[0].initiated_by) !== userId
+    ) {
+      return res.status(403).json({ error: 'Accept the message request before replying.' });
+    }
+    if (replyToId) {
+      const replyTarget = await sql`
+        SELECT id
+        FROM direct_messages
+        WHERE id = ${Number(replyToId)}
+          AND conversation_id = ${finalConversationId}
+        LIMIT 1
+      `;
+      if (replyTarget.rows.length === 0) {
+        return res.status(400).json({ error: 'The message being replied to is not in this conversation.' });
+      }
     }
 
     // Insert message with optional reply
