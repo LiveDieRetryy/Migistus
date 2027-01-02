@@ -18,9 +18,13 @@ export default function PayoutLedgerPage() {
     return result;
   }, { total: 0, pending: 0, held: 0 });
 
-  const update = async (payoutId: number, action: 'hold' | 'release-hold') => {
+  const update = async (payoutId: number, action: 'hold' | 'release-hold' | 'retry') => {
     const reason = window.prompt(
-      action === 'hold' ? 'Why is this payout held?' : 'Reason for releasing this payout hold'
+      action === 'hold'
+        ? 'Why is this payout held?'
+        : action === 'retry'
+          ? 'Reason for retrying this payout'
+          : 'Reason for releasing this payout hold'
     );
     if (!reason || reason.trim().length < 10) return;
     const response = await fetch('/api/payouts', {
@@ -57,6 +61,10 @@ export default function PayoutLedgerPage() {
             <option value="failed">Failed</option>
             <option value="held">Held</option>
           </select>
+          <div className="mt-3 rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 text-sm text-blue-200">
+            Payout processing requires `PAYOUT_PROCESSOR_URL`, `PAYOUT_PROCESSOR_KEY`, and `CRON_SECRET`.
+            Failed payouts can be safely queued for the next cron run with Retry.
+          </div>
           <div className="mt-4 overflow-x-auto rounded-xl border border-zinc-800">
             <table className="w-full min-w-[1000px] text-left text-sm">
               <thead className="bg-zinc-900 text-zinc-400">
@@ -73,7 +81,8 @@ export default function PayoutLedgerPage() {
                     <td className="p-3">{payout.eligible_at ? new Date(payout.eligible_at).toLocaleDateString() : 'Awaiting delivery'}</td>
                     <td className="p-3"><span className="capitalize">{payout.status}</span>{payout.hold_reason && <div className="max-w-[200px] text-xs text-red-300">{payout.hold_reason}</div>}{payout.external_transfer_id && <div className="text-xs text-zinc-500">{payout.external_transfer_id}</div>}</td>
                     <td className="p-3">
-                      {payout.status === 'held' ? <button onClick={() => update(payout.id, 'release-hold')} className="rounded bg-green-600 px-3 py-1 text-xs">Release Hold</button> : !['completed', 'processing'].includes(payout.status) && <button onClick={() => update(payout.id, 'hold')} className="rounded bg-red-600 px-3 py-1 text-xs">Exception Hold</button>}
+                      {payout.status === 'failed' && <button onClick={() => update(payout.id, 'retry')} className="mr-2 rounded bg-blue-600 px-3 py-1 text-xs">Retry</button>}
+                      {payout.status === 'held' ? <button onClick={() => update(payout.id, 'release-hold')} className="rounded bg-green-600 px-3 py-1 text-xs">Release Hold</button> : !['completed', 'processing', 'failed'].includes(payout.status) && <button onClick={() => update(payout.id, 'hold')} className="rounded bg-red-600 px-3 py-1 text-xs">Exception Hold</button>}
                     </td>
                   </tr>
                 ))}

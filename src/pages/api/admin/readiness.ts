@@ -24,6 +24,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY && process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY),
       payoutProcessorConfigured: Boolean(process.env.PAYOUT_PROCESSOR_URL && process.env.PAYOUT_PROCESSOR_KEY),
       cronConfigured: Boolean(process.env.CRON_SECRET),
+      blobConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
+      stripeWebhookConfigured: Boolean(process.env.STRIPE_WEBHOOK_SECRET),
+      staffAttachmentKeyConfigured: Boolean(process.env.STAFF_CHAT_ATTACHMENT_KEY || process.env.BLOB_READ_WRITE_TOKEN),
     },
   });
 }

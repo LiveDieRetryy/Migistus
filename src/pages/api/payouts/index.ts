@@ -56,7 +56,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const payoutId = Number(req.body.payoutId);
     const action = String(req.body.action || '');
     const reason = String(req.body.reason || '').trim();
-    if (!Number.isInteger(payoutId) || !['hold', 'release-hold'].includes(action)) {
+    if (!Number.isInteger(payoutId) || !['hold', 'release-hold', 'retry'].includes(action)) {
       return res.status(400).json({ error: 'Invalid payout action' });
     }
     if (action === 'hold' && !reason) {
@@ -71,7 +71,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       payoutId,
       { action, reason }
     )) return;
-    const result = await sql`
+    const result = action === 'retry'
+      ? await sql`
+          UPDATE payouts
+          SET status = 'pending',
+              hold_reason = NULL,
+              retry_count = COALESCE(retry_count, 0) + 1,
+              failed_at = NULL,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = ${payoutId} AND status = 'failed'
+          RETURNING *
+        `
+      : await sql`
       UPDATE payouts
       SET status = ${action === 'hold' ? 'held' : 'pending'},
           hold_reason = ${action === 'hold' ? reason : null},
